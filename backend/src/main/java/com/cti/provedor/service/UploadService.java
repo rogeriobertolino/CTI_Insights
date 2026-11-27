@@ -1,14 +1,18 @@
 package com.cti.provedor.service;
 
+import com.cti.provedor.dto.RegistroLoteResponse;
 import com.cti.provedor.dto.UploadLoteResponse;
 import com.cti.provedor.dto.UploadRequest;
 import com.cti.provedor.dto.UploadResultado.LinhaRejeitada;
 import com.cti.provedor.model.StatusLote;
 import com.cti.provedor.model.UploadLote;
+import com.cti.provedor.repository.ClienteRepository;
+import com.cti.provedor.repository.ContratoRepository;
 import com.cti.provedor.repository.EstatisticaLoteRepository;
 import com.cti.provedor.repository.UploadLoteRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +33,8 @@ public class UploadService {
   private final EstatisticaLoteRepository estatisticas;
   private final ApplicationEventPublisher eventos;
   private final ObjectMapper mapper;
+  private final ClienteRepository clientes;
+  private final ContratoRepository contratos;
 
   // O status do lote muda fora desta requisição (Python e marcarErro): sempre reler do banco.
   @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
@@ -38,12 +44,16 @@ public class UploadService {
       UploadLoteRepository lotes,
       EstatisticaLoteRepository estatisticas,
       ApplicationEventPublisher eventos,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      ClienteRepository clientes,
+      ContratoRepository contratos) {
     this.validacao = validacao;
     this.lotes = lotes;
     this.estatisticas = estatisticas;
     this.eventos = eventos;
     this.mapper = mapper;
+    this.clientes = clientes;
+    this.contratos = contratos;
   }
 
   public record Recebimento(Long loteId, List<LinhaRejeitada> rejeitadas) {}
@@ -95,6 +105,42 @@ public class UploadService {
   @Transactional(readOnly = true)
   public List<UploadLoteResponse> listar() {
     return lotes.findTop50ByOrderByIdDesc().stream().map(UploadLoteResponse::from).toList();
+  }
+
+  /**
+   * Clientes e contratos que o ETL gravou com este lote_id. Um reenvio do mesmo código passa o
+   * cliente para o lote mais novo, por isso um lote antigo pode listar menos clientes.
+   */
+  @Transactional(readOnly = true)
+  public Map<String, Object> registros(Long id) {
+    UploadLote lote = buscar(id);
+    Map<Long, List<RegistroLoteResponse.ContratoLote>> contratosPorCliente = new LinkedHashMap<>();
+    for (var contrato : contratos.findByLoteIdOrderByDataInicioAsc(id)) {
+      contratosPorCliente
+          .computeIfAbsent(contrato.getCliente().getId(), chave -> new ArrayList<>())
+          .add(new RegistroLoteResponse.ContratoLote(
+              contrato.getServico().getNome(),
+              contrato.getDataInicio(),
+              contrato.getValor(),
+              contrato.getStatus().name()));
+    }
+    List<RegistroLoteResponse> registros =
+        clientes.findByLoteIdOrderByCodigoCtiAsc(id).stream()
+            .map(c -> new RegistroLoteResponse(
+                c.getCodigoCti(),
+                c.getNomeEmpresa(),
+                c.getConsultor().getNome(),
+                c.getSegmento(),
+                c.getNivel().name(),
+                c.getFaturamentoAnual(),
+                c.getCidade(),
+                c.getUf(),
+                contratosPorCliente.getOrDefault(c.getId(), List.of())))
+            .toList();
+    Map<String, Object> resposta = new LinkedHashMap<>();
+    resposta.put("lote", UploadLoteResponse.from(lote));
+    resposta.put("registros", registros);
+    return resposta;
   }
 
   /** Lê o JSON que o Python salvou em estatistica_lote. Sem loteId: o último PROCESSADO. */

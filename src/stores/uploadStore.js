@@ -2,9 +2,7 @@ import { defineStore } from 'pinia'
 import * as XLSX from 'xlsx'
 import { dataContrato } from '../utils/dataContrato.js'
 import { parseFaturamento } from '../utils/faturamento.js'
-import { enviarPlanilha } from '../services/analysis.js'
 import { enviarLinhasValidadas } from '../services/uploads.js'
-import { dataStore } from './dataStore.js'
 import { CAMPOS_ANUAIS, ehAnual, tratarAnual, validarAnual } from '../utils/planilhaAnual.js'
 
 export const LIMITE_ARQUIVO_BYTES = 5 * 1024 * 1024
@@ -42,6 +40,8 @@ const SEGMENTOS = new Map([
 // Formato da Aula 12 (sample-data/dados.xlsx): segue para o ETL em Python via JSON.
 const OBRIGATORIAS_ETL = ['codigo', 'nome', 'consultor', 'segmento', 'nivel', 'faturamento', 'servicos_contratados', 'data_contratacao']
 export const ehFormatoEtl = (cabecalhos) => cabecalhos.includes('servicos_contratados') && cabecalhos.includes('data_contratacao')
+const COLUNAS_SERVIDOR = [['codigo'], ['nome'], ['consultor'], ['segmento'], ['nivel'], ['faturamento'],
+  ['servicos_contratados', 'servico'], ['data_contratacao', 'data_inicio']]
 const STATUS = new Map([['ativo', 'Ativo'], ['inativo', 'Inativo'], ['pendente', 'Pendente']])
 // Uma versão por store impede uma leitura antiga de substituir uma importação nova.
 const versoes = new WeakMap()
@@ -133,8 +133,8 @@ function lerAba(workbook) {
 }
 
 export const useUploadStore = defineStore('upload', {
-  // STATE: dados temporários da importação, ocorrências e situação da análise.
-  // Não há localStorage, envio ao servidor ou alteração do arquivo original.
+  // STATE: dados temporários da importação, ocorrências e situação do envio.
+  // Não há localStorage nem alteração do arquivo original; o envio só ocorre em enviarDados().
   state: () => ({
     arquivo: null,
     nomeArquivo: '',
@@ -186,6 +186,11 @@ export const useUploadStore = defineStore('upload', {
     errosPorTipo: (state) => Object.entries(TIPOS_ERRO).map(([tipo, rotulo]) => ({
       tipo, rotulo, quantidade: state.erros.filter((erro) => erro.tipo === tipo).length,
     })),
+    // Colunas que o ETL precisa; cada item aceita os nomes dos formatos anual (Aula 12) e de contratos.
+    colunasFaltantesServidor: (state) => COLUNAS_SERVIDOR
+      .filter(nomes => !nomes.some(nome => state.cabecalhos.includes(nome)))
+      .map(nomes => nomes.join(' ou ')),
+    podeImportarNoServidor() { return this.temDados && !this.colunasFaltantesServidor.length && this.totalValidos > 0 },
     registrosValidos: (state) => {
       const linhasComErro = new Set(state.erros.map((erro) => erro.linha))
       return state.registros.filter((registro) => !linhasComErro.has(registro.linha))
@@ -296,43 +301,40 @@ export const useUploadStore = defineStore('upload', {
       }
     },
 
-    prepararArquivoEnvio() {
-      if (!this.cabecalhos.includes('segmento')) throw new Error('Para salvar a análise, inclua a coluna segmento na planilha.')
-      const validos = this.clientesValidos
-      if (!validos.length) throw new Error('Nenhum registro válido para enviar. Corrija a planilha e valide novamente.')
-      const receita = this.periodoFaturamento === 'mensal' ? 'faturamento_mensal' : this.periodoFaturamento === 'anual' ? 'faturamento_anual' : 'faturamento'
-      const campos = this.cabecalhos.map(c => ({ codigo: 'codigo_cliente', nome: 'nome_cliente', faturamento: receita })[c] || c)
-      campos.push('linha_origem')
-      const linhas = validos.map(c => [...this.cabecalhos.map(campo => c[campo] ?? ''), c.numero_linha])
-      const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([campos, ...linhas]), 'dados_importacao')
-      const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })
-      return new File([bytes], `${this.nomeArquivo.replace(/\.(xlsx|xls|csv)$/i, '')}-validado.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-    },
-
-    // JSON de POST /api/uploads/validadas: valores como vieram da planilha (o Python padroniza).
+    // JSON de POST /api/uploads/validadas, o único caminho até o servidor (Vue → Spring → Python ETL).
+    // Todo formato aceito é convertido para os mesmos campos; textos seguem como vieram (o Python padroniza).
     prepararPedidoEtl() {
+      const faltantes = this.colunasFaltantesServidor
+      if (faltantes.length) throw new Error(`Para importar no servidor, inclua as colunas: ${faltantes.join(', ')}.`)
       const validos = this.registrosValidos
       if (!validos.length) throw new Error('Nenhum registro válido para enviar. Corrija a planilha e valide novamente.')
       const avisos = new Set(this.avisos.filter(a => !this.erros.some(e => e.linha === a.linha)).map(a => a.linha))
+      // O faturamento usa o valor já interpretado na validação (aceita "1.850.000", "R$ 1.234,56"...).
+      const tratados = new Map(this.dadosTratados.map(linha => [linha.numero_linha, linha]))
+      const meses = this.periodoFaturamento === 'mensal' ? 12 : 1
       return {
         arquivoNome: this.nomeArquivo,
         recebidas: this.totalRegistros,
         invalidas: this.totalComErro,
         comAviso: avisos.size,
-        linhas: validos.map(({ linha, dados }) => ({
-          linha,
-          codigoCliente: semEspacosExtras(dados.codigo),
-          nomeCliente: semEspacosExtras(dados.nome),
-          consultor: semEspacosExtras(dados.consultor),
-          segmento: semEspacosExtras(dados.segmento),
-          nivelCliente: semEspacosExtras(dados.nivel),
-          faturamentoAnual: parseFaturamento(dados.faturamento),
-          servicosContratados: semEspacosExtras(dados.servicos_contratados),
-          dataContratacao: dataContrato(dados.data_contratacao),
-          cidade: semEspacosExtras(dados.cidade) || null,
-          uf: semEspacosExtras(dados.uf) || null,
-        })),
+        linhas: validos.map(({ linha, dados }) => {
+          const faturamento = tratados.get(linha)?.faturamento ?? parseFaturamento(dados.faturamento)
+          return {
+            linha,
+            codigoCliente: semEspacosExtras(dados.codigo),
+            nomeCliente: semEspacosExtras(dados.nome),
+            consultor: semEspacosExtras(dados.consultor),
+            segmento: semEspacosExtras(dados.segmento),
+            nivelCliente: semEspacosExtras(dados.nivel),
+            faturamentoAnual: faturamento == null ? null : Math.round(faturamento * meses * 100) / 100,
+            servicosContratados: semEspacosExtras(dados.servicos_contratados ?? dados.servico),
+            dataContratacao: dataContrato(dados.data_contratacao ?? dados.data_inicio),
+            cidade: semEspacosExtras(dados.cidade) || null,
+            uf: semEspacosExtras(dados.uf) || null,
+            valorServico: Object.hasOwn(dados, 'valor_servico') ? parseFaturamento(dados.valor_servico) : null,
+            statusContrato: semEspacosExtras(dados.status_contrato).toUpperCase() || null,
+          }
+        }),
       }
     },
 
@@ -343,17 +345,9 @@ export const useUploadStore = defineStore('upload', {
       const versao = versoes.get(this)
       this.enviando = true
       try {
-        if (ehFormatoEtl(this.cabecalhos)) {
-          const resultado = await enviarLinhasValidadas(this.prepararPedidoEtl())
-          if (versoes.get(this) !== versao) return null
-          this.analiseSalva = { ...resultado, etl: true }
-          return this.analiseSalva
-        }
-        const resultado = await enviarPlanilha(this.prepararArquivoEnvio(), { linhasRecebidas: this.totalRegistros, linhasDescartadas: this.totalComErro, linhasComAviso: new Set(this.avisos.filter(a => !this.erros.some(e => e.linha === a.linha)).map(a => a.linha)).size })
+        const resultado = await enviarLinhasValidadas(this.prepararPedidoEtl())
         if (versoes.get(this) !== versao) return null
         this.analiseSalva = resultado
-        dataStore.analysis = resultado
-        dataStore.error = ''
         return resultado
       } catch (erro) {
         if (versoes.get(this) === versao) this.erroEnvio = erro.message

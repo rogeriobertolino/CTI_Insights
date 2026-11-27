@@ -1,7 +1,7 @@
-# Integração da aula 10
+# Serviços do front-end
 
-O fluxo da aula 9 foi ampliado: Vue recebe a planilha, Pinia valida e prepara uma cópia dos registros válidos, e `src/services/analysis.js` envia o XLSX por Axios ao Spring Boot. A API revalida, executa Python/openpyxl e persiste no PostgreSQL antes de retornar os indicadores ao dashboard Chart.js.
+`/app/upload` faz a validação local; `/app/importacao-servidor` revisa o resumo e confirma o envio. A validação local funciona sem servidor; o envio exige backend e login.
 
-`/app/upload` faz a validação local; `/app/importacao-servidor` revisa o resumo e confirma o envio dos registros válidos ao servidor. As etapas compartilham os dados temporários da store, sem repetir o formulário. A validação local funciona sem servidor; o envio exige backend e login. A API de autenticação JWT e cadastro é consumida por `src/services/auth.js` e `src/stores/auth.js`.
+Há um único caminho até o servidor, em `uploads.js`: a store (`uploadStore.prepararPedidoEtl`) converte qualquer modelo aceito (carteira anual ou contratos) para o JSON do `ClienteDTO` e o envia a `POST /api/uploads/validadas`. O Spring revalida e repassa ao ETL em Python, que grava clientes, contratos e estatísticas do lote no PostgreSQL. `listarLotes`, `obterDashboard` e `obterRegistros` alimentam Histórico, Dashboard e Registros persistidos a partir desses mesmos lotes.
 
-A preparação para Azure está em `deploy/azure/`. O template foi compilado, mas não houve publicação nem criação de recursos na assinatura.
+A autenticação JWT e o cadastro são consumidos por `auth.js` e `src/stores/auth.js`. A preparação para Azure está em `deploy/azure/`.

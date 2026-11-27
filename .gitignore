@@ -39,3 +39,5 @@ analytics-python/saidas/
 analytics-python/graficos/
 analytics-python/dados/*
 !analytics-python/dados/.gitkeep
+
+.npm-cache/

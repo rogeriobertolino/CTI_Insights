@@ -30,6 +30,7 @@ test('dados.xlsx: o navegador separa 32 válidas e monta o JSON do ClienteDTO', 
     linha: 2, codigoCliente: 'CTI001', nomeCliente: 'Metalúrgica Horizonte', consultor: 'Ana Souza',
     segmento: 'IND.', nivelCliente: 'A', faturamentoAnual: 1850000,
     servicosContratados: 'Internet Dedicada;Firewall', dataContratacao: '2025-01-15', cidade: 'Campinas', uf: 'SP',
+    valorServico: null, statusContrato: null,
   })
   // Segmento vai como veio: quem padroniza é o Python (limpeza.py).
   assert.ok(pedido.linhas.some(l => l.segmento === 'SERVIÇOS'))
@@ -51,7 +52,7 @@ test('envio do formato da aula usa POST /api/uploads/validadas com Bearer JWT', 
       data: { lote: { id: 7, status: 'PROCESSADO', linhasValidas: 32, linhasRejeitadasEtl: 0 }, rejeitadas: [] } }
   }
   const resultado = await store.enviarDados()
-  assert.equal(resultado.etl, true)
   assert.equal(resultado.lote.id, 7)
+  assert.equal(store.analiseSalva.lote.status, 'PROCESSADO')
   assert.equal(store.erroEnvio, '')
 })

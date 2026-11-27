@@ -17,5 +17,8 @@ public interface ContratoRepository extends JpaRepository<Contrato, Long> {
 
   boolean existsByClienteId(Long id);
 
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"cliente", "servico"})
+  java.util.List<Contrato> findByLoteIdOrderByDataInicioAsc(Long loteId);
+
   boolean existsByServicoId(Long id);
 }

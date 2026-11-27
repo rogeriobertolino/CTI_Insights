@@ -79,7 +79,9 @@ def testar(linhas: list[dict[str, Any]]):
         raise HTTPException(422, "Envie ao menos uma linha.")
     res = tratar(pd.DataFrame(linhas))
     resultado = calcular(res, len(linhas))
-    return {**resultado, "linhasTratadas": res.tratado.to_dict(orient="records"),
+    # NaN (célula vazia em coluna numérica) não é JSON válido: vira null.
+    tratadas = res.tratado.astype(object).where(pd.notna(res.tratado), None).to_dict(orient="records")
+    return {**resultado, "linhasTratadas": tratadas,
             "rejeitadas": res.rejeitadas, "avisos": res.avisos,
             "resultado": resultado}
 

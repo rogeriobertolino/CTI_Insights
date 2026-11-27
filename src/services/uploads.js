@@ -1,6 +1,7 @@
 import { criarCliente } from './Api.js'
 
-// Fluxo da Aula 12: Vue -> Spring (/api/uploads/validadas) -> FastAPI (/etl) -> PostgreSQL.
+// Único caminho de importação: Vue -> Spring (/api/uploads/validadas) -> FastAPI (/etl) -> PostgreSQL.
+// Dashboard, histórico e registros persistidos leem os mesmos lotes (upload_lote).
 // O tempo limite cobre a espera do Spring pelo Python (até 120 s).
 export const uploadsClient = criarCliente('/api', 150000)
 
@@ -25,6 +26,10 @@ export function enviarLinhasValidadas(pedido) {
 
 export function listarLotes() {
   return chamar(uploadsClient.get('/uploads'))
+}
+
+export function obterRegistros(loteId) {
+  return chamar(uploadsClient.get(`/uploads/${encodeURIComponent(loteId)}/registros`))
 }
 
 export function obterDashboard(loteId) {

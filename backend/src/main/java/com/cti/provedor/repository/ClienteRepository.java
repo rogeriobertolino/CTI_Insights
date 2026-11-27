@@ -22,4 +22,7 @@ public interface ClienteRepository
   boolean existsByCodigoCtiAndIdNot(String codigoCti, Long id);
 
   Optional<Cliente> findByCodigoCti(String codigoCti);
+
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "consultor")
+  java.util.List<Cliente> findByLoteIdOrderByCodigoCtiAsc(Long loteId);
 }

@@ -16,10 +16,13 @@ test('amostra anual: mesmas linhas, média, serviços e contagens da referência
   assert.equal(new Set(store.clientesValidos.map(r=>r.consultor)).size,4)
   assert.equal(new Set(store.clientesValidos.map(r=>r.segmento)).size,6)
   assert.ok(store.avisos.length)
-  const output=store.prepararArquivoEnvio(), wb=XLSX.read(await output.arrayBuffer())
-  const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
-  assert.equal(rows.length,32); assert.ok(rows.every(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.data_contratacao)))
-  assert.equal(rows.find(r=>r.linha_origem===35).nivel,'B')
+  const pedido=store.prepararPedidoEtl()
+  assert.deepEqual([pedido.recebidas,pedido.invalidas,pedido.linhas.length],[38,6,32])
+  assert.ok(pedido.linhas.every(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.dataContratacao)))
+  // Faturamento anual (sem ×12) e igual ao interpretado na validação.
+  assert.equal(pedido.linhas.reduce((n,r)=>n+r.faturamentoAnual,0)/32,2261250)
+  assert.equal(pedido.linhas.find(r=>r.linha===35).nivelCliente.toUpperCase(),'B')
+  assert.ok(pedido.linhas.every(r=>r.valorServico===null&&r.statusContrato===null))
 })
 
 test('aba nomeada tem prioridade e campos anuais ausentes são recusados',async()=>{

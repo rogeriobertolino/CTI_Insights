@@ -2,7 +2,6 @@
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
-import { clearData } from '../stores/dataStore.js'
 import { useUploadStore } from '../stores/uploadStore.js'
 const auth = useAuthStore()
 const router = useRouter()
@@ -10,7 +9,6 @@ const initials = computed(() => auth.usuario?.nome.split(/\s+/).slice(0,2).map(s
 onMounted(() => auth.restaurarSessao())
 async function logout() {
   if (await auth.logout()) {
-    clearData()
     useUploadStore().limpar()
     router.push('/login')
   }

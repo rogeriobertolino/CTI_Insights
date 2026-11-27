@@ -337,13 +337,9 @@ test('faturamento é numérico, aceita zero e calcula total/média somente dos v
   assert.equal(store.faturamentoMedio,236262.69)
   store.filtroSegmento='Comércio'
   assert.equal(store.clientesFiltrados.length,1)
-  const enviado=store.prepararArquivoEnvio()
-  const wb=XLSX.read(await enviado.arrayBuffer())
-  const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]])
-  assert.equal(rows.length,3)
-  assert.equal(rows[0].faturamento_mensal,707553.52)
-  assert.equal(rows[0].linha_origem,2)
-  assert.equal(rows[0].nome_cliente,'Empresa 001')
+  // Sem consultor, serviço e data não há como gravar contratos: a importação no servidor é bloqueada.
+  assert.deepEqual(store.colunasFaltantesServidor,['consultor','servicos_contratados ou servico','data_contratacao ou data_inicio'])
+  assert.throws(()=>store.prepararPedidoEtl(),/inclua as colunas: consultor/)
   assert.equal(store.dadosOriginais[1].faturamento,'R$ 1.234,56')
 })
 

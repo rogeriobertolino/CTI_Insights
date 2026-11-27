@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import { useCadastrosStore } from './cadastros.js'
-import { clearData } from './dataStore.js'
 import { authError, entrar, sair, usuarioAtual } from '../services/auth.js'
 export const useAuthStore = defineStore('auth', {
   state: () => ({ usuario: null, carregando: false, erro: '' }),
@@ -12,7 +11,6 @@ export const useAuthStore = defineStore('auth', {
       this.carregando = true; this.erro = ''
       try {
         this.usuario = await entrar(email, senha)
-        clearData()
         useCadastrosStore().limpar()
         return true
       } catch (error) { this.erro = authError(error); return false }

@@ -9,7 +9,6 @@ import AppLayout from '../layouts/AppLayout.vue'
 
 const UploadView = () => import('../views/UploadView.vue')
 const RelatoriosView = () => import('../views/RelatoriosView.vue')
-const GraficosView = () => import('../views/GraficosView.vue')
 
 const routes = [
   {
@@ -47,11 +46,12 @@ const routes = [
       { path: 'upload', name: 'upload', component: UploadView },
       { path: 'relatorios', name: 'relatorios', component: RelatoriosView },
       { path: 'historico', name: 'historico-importacoes', component: () => import('../views/HistoricoImportacoesView.vue') },
-      { path: 'graficos', name: 'graficos', component: GraficosView },
+      // Endereço antigo do dashboard: hoje há um só, alimentado pelos lotes do ETL.
+      { path: 'graficos', redirect: to => ({ name: 'dashboard', query: to.query }) },
       { path: 'importacao-servidor', name: 'importacao-servidor', component: () => import('../views/ImportacaoServidorView.vue') },
       { path: 'registros-servidor', name: 'registros-servidor', component: () => import('../views/RelatorioServidorView.vue') },
       { path: 'conta/senha', name: 'alterar-senha', component: () => import('../views/AlterarSenhaView.vue') },
-      { path: 'dashboard', name: 'dashboard-etl', component: () => import('../views/DashboardView.vue') },
+      { path: 'dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
     ],
   },
   {
@@ -66,7 +66,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async to => {
-  if (!to.meta.requiresAdmin && !['graficos', 'registros-servidor', 'historico-importacoes', 'alterar-senha', 'dashboard-etl'].includes(to.name)) return true
+  if (!to.meta.requiresAdmin && !['registros-servidor', 'historico-importacoes', 'alterar-senha', 'dashboard'].includes(to.name)) return true
   const auth = useAuthStore()
   await auth.restaurarSessao()
   if (!auth.usuario) return { name: 'login' }

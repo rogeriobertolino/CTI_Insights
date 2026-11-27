@@ -57,6 +57,12 @@ public class UploadController {
     return service.consultar(id);
   }
 
+  /** Clientes e contratos gravados pelo ETL neste lote (tela "Registros persistidos"). */
+  @GetMapping("/{id}/registros")
+  public java.util.Map<String, Object> registros(@PathVariable Long id) {
+    return service.registros(id);
+  }
+
   private void auditar(String arquivo, TipoEventoTelemetria tipo, StatusTelemetria status, String usuario) {
     try {
       telemetria.registrar(arquivo, tipo, status, usuario);

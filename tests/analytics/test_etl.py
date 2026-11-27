@@ -46,6 +46,21 @@ class LimpezaTest(unittest.TestCase):
         self.assertEqual(res.tratado.loc[2, "data_contratacao"], "2025-02-15")
         self.assertEqual(res.avisos[0]["aviso"], "cidade não informada")
 
+    def test_contrato_com_valor_e_status_vindos_da_planilha_de_contratos(self):
+        base = {"nomeCliente": "Empresa", "consultor": "ana", "segmento": "Saúde", "nivelCliente": "A",
+                "faturamentoAnual": 1200, "servicosContratados": "Link Corporativo", "dataContratacao": "2025-03-01"}
+        res = tratar(pd.DataFrame([
+            base | {"codigoCliente": "C1", "valorServico": 642.29, "statusContrato": "pendente"},
+            base | {"codigoCliente": "C2"},                                  # sem valor/status: ATIVO
+            base | {"codigoCliente": "C3", "statusContrato": "SUSPENSO"},    # status inválido
+        ]))
+        self.assertEqual(list(res.tratado["codigo_cliente"]), ["C1", "C2"])
+        self.assertEqual(res.tratado.loc[0, "valor_servico"], 642.29)
+        self.assertEqual(res.tratado.loc[0, "status_contrato"], "PENDENTE")
+        self.assertTrue(pd.isna(res.tratado.loc[1, "valor_servico"]))
+        self.assertEqual(res.tratado.loc[1, "status_contrato"], "ATIVO")
+        self.assertIn("status do contrato", res.rejeitadas[0]["motivo"])
+
 
 class AnaliseTest(unittest.TestCase):
     @classmethod

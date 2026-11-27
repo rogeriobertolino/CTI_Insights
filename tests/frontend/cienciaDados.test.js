@@ -30,8 +30,10 @@ test('modelo comercial normaliza, aceita zero e rejeita contratos inválidos', a
   assert.equal(store.clientesValidos[0].status_contrato, 'PENDENTE')
   assert.equal(store.clientesValidos[0].data_inicio, '2024-02-29')
   assert.equal(store.clientesValidos[0].nome_cliente, 'EMPRESA ALFA')
-  const output = XLSX.read(await store.prepararArquivoEnvio().arrayBuffer())
-  assert.equal(output.SheetNames[0], 'dados_importacao')
-  assert.equal(XLSX.utils.sheet_to_json(output.Sheets.dados_importacao).length, 1)
+  const { linhas } = store.prepararPedidoEtl()
+  assert.equal(linhas.length, 1)
+  assert.deepEqual(
+    [linhas[0].servicosContratados, linhas[0].dataContratacao, linhas[0].statusContrato, linhas[0].valorServico, linhas[0].faturamentoAnual],
+    ['Internet', '2024-02-29', 'PENDENTE', 0, 0])
   assert.equal(store.dadosOriginais[0].nome, ' EMPRESA ALFA ')
 })

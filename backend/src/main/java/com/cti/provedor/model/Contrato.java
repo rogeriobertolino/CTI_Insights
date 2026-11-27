@@ -49,7 +49,15 @@ public class Contrato {
   @Column(nullable = false, length = 10)
   private StatusContrato status = StatusContrato.ATIVO;
 
+  // Gravado pelo ETL em Python; o Java só lê.
+  @Column(name = "lote_id", insertable = false, updatable = false)
+  private Long loteId;
+
   public Contrato() {}
+
+  public Long getLoteId() {
+    return loteId;
+  }
 
   public Long getId() {
     return id;

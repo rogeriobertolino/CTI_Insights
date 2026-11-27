@@ -71,7 +71,9 @@ public class ClienteValidacaoService {
         texto(l.servicosContratados()),
         l.dataContratacao(),
         texto(l.cidade()).isEmpty() ? null : texto(l.cidade()),
-        texto(l.uf()).isEmpty() ? null : texto(l.uf()).toUpperCase(Locale.ROOT));
+        texto(l.uf()).isEmpty() ? null : texto(l.uf()).toUpperCase(Locale.ROOT),
+        l.valorServico(),
+        texto(l.statusContrato()).isEmpty() ? null : texto(l.statusContrato()).toUpperCase(Locale.ROOT));
   }
 
   private static String chave(String codigo) {

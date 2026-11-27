@@ -28,4 +28,10 @@ public record ClienteDTO(
         @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "data de contratação deve estar no formato AAAA-MM-DD")
         String dataContratacao,
     @Size(max = 120, message = "cidade com mais de 120 caracteres") String cidade,
-    @Pattern(regexp = "(?i)\\s*([A-Z]{2})?\\s*", message = "UF deve ter 2 letras") String uf) {}
+    @Pattern(regexp = "(?i)\\s*([A-Z]{2})?\\s*", message = "UF deve ter 2 letras") String uf,
+    // Opcionais: planilhas de contratos trazem um serviço por linha com valor e status.
+    @PositiveOrZero(message = "valor do serviço negativo")
+        @Digits(integer = 13, fraction = 2, message = "valor do serviço fora do formato")
+        BigDecimal valorServico,
+    @Pattern(regexp = "(?i)\\s*(ATIVO|PENDENTE|CANCELADO)?\\s*", message = "status do contrato deve ser ATIVO, PENDENTE ou CANCELADO")
+        String statusContrato) {}

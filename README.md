@@ -62,7 +62,7 @@ As tabelas `cliente`, `consultor`, `servico` e `contrato` são as mesmas das tel
 
 ### Aula 10 — roteiro de testes JWT
 
-Por padrão, um cadastro novo fica **pendente** até um admin aprovar (`/app/admin/cadastros`) e o login devolve 403 até lá. Para seguir os 4 testes do Thunder Client exatamente como no slide (cadastro 201 → login 200), suba o backend com `CADASTRO_REQUER_APROVACAO=false`. O backend compila com `--release 21` (roda em JDK 21 ou 25) e tem Maven Wrapper (`.\mvnw.cmd clean install`).
+Por padrão, um cadastro novo fica **pendente** até um admin aprovar (`/app/admin/cadastros`) e o login devolve 403 até lá. Para seguir os 4 testes do Thunder Client exatamente como no slide (cadastro 201 → login 200), suba o backend com `CADASTRO_REQUER_APROVACAO=false`. O backend compila com `--release 25` e tem Maven Wrapper (`.\mvnw.cmd clean install`).
 
 ## Atividade individual — validação de planilha com Pinia
 
@@ -102,14 +102,25 @@ A leitura utiliza SheetJS `0.20.3`, fixado em `package.json` pelo CDN oficial. A
 
 O relatório escrito da atividade está em [`docs/Relatorio_Atividade_Pinia.docx`](docs/Relatorio_Atividade_Pinia.docx), com campos para preencher nome e data. O repositório configurado é [CTI_Insights no GitHub](https://github.com/rogeriobertolino/CTI_Insights). Para entregar, preencha o documento e publique as alterações por commit e push; a existência do endereço remoto não significa que as alterações locais já foram publicadas.
 
-O pipeline com servidor continua disponível em `/app/importacao-servidor` e `/app/registros-servidor`, com dashboard em `/app/graficos`. As instruções abaixo descrevem esse ambiente integrado.
+### Importação no servidor: um único caminho
+
+Toda planilha validada segue o mesmo fluxo da Aula 12: Vue → Spring (`POST /api/uploads/validadas`) → FastAPI (`POST /etl`) → PostgreSQL. As telas **Dashboard** (`/app/dashboard`), **Histórico de importações** (`/app/historico`) e **Registros persistidos** (`/app/registros-servidor`) leem os mesmos lotes (`upload_lote`). O endereço antigo `/app/graficos` redireciona para o dashboard.
+
+Para importar, a planilha precisa das colunas de cliente (`codigo`, `nome`, `consultor`, `segmento`, `nivel`, `faturamento`), de serviço (`servicos_contratados` ou `servico`) e de data (`data_contratacao` ou `data_inicio`). São aceitos os dois modelos:
+
+| Modelo | Exemplo | Conversão para o ETL |
+|---|---|---|
+| Carteira anual (Aula 12) | `sample-data/dados.xlsx` | Envio direto; vários serviços separados por `;`. |
+| Contratos | `CTI_Insights_Base_Validacao_300_Registros.xlsx` | `servico` → serviços, `data_inicio` → data de contratação, `faturamento_mensal` × 12, `valor_servico` e `status_contrato` gravados no contrato. |
+
+Planilhas sem essas colunas continuam com validação e relatório locais; a tela de importação informa quais colunas faltam. As instruções abaixo descrevem o ambiente integrado.
 
 ## Estrutura
 
 - `src/`: front-end Vue 3, upload, relatórios e dashboards Chart.js.
 - `backend/`: API Spring Boot responsável por validação, coordenação e persistência.
 - `analytics-python/`: serviço FastAPI do ETL (Aula 12) e análises independentes.
-- `python/`: script chamado pelo fluxo anterior de importação (`POST /api/v1/imports`).
+- `python/`: script do fluxo anterior de importação (`POST /api/v1/imports`), mantido no backend, mas não usado pelas telas.
 - `database/schema.sql`: tabelas do PostgreSQL.
 - `compose.yml`: PostgreSQL e API para execução integrada.
 

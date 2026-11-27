@@ -1,5 +1,5 @@
 <script setup>
-// Dashboard do ETL (Aula 12): GET /api/dashboard?loteId=N devolve o JSON gravado pelo Python.
+// Dashboard único: GET /api/dashboard?loteId=N devolve o JSON que o ETL em Python gravou para o lote.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseChart from '../components/BaseChart.vue'
@@ -23,6 +23,8 @@ const mes = computed(() => d.value?.porMes ?? [])
 const servico = computed(() => d.value?.porServico ?? [])
 const consultor = computed(() => d.value?.porConsultor ?? [])
 const loteId = computed(() => route.query.loteId ? String(route.query.loteId) : '')
+// Sem lote escolhido e o servidor diz que nenhum foi processado: estado inicial, não um erro.
+const semLoteProcessado = computed(() => !loteId.value && !dash.value && /Nenhum lote processado/.test(erro.value))
 
 const moeda = (v) => v == null ? '-' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const numero = (v, casas = 4) => v == null ? '-' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas })
@@ -67,8 +69,8 @@ onBeforeUnmount(() => { ++versao; clearTimeout(timer) })
   <section class="page">
     <div class="page-head flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p class="kicker">ETL EM PYTHON · AULA 12</p>
-        <h1>Dashboard do lote</h1>
+        <p class="kicker">ANÁLISES NO SERVIDOR</p>
+        <h1>Dashboard</h1>
         <span v-if="dash">Lote {{ dash.lote.id }} · {{ dash.lote.arquivoNome }} · {{ new Date(dash.lote.processadoEm || dash.lote.criadoEm).toLocaleString('pt-BR') }}</span>
       </div>
       <label class="flex flex-col gap-1 text-sm">Lote
@@ -80,10 +82,16 @@ onBeforeUnmount(() => { ++versao; clearTimeout(timer) })
     </div>
 
     <p v-if="carregando" role="status">Carregando…</p>
+    <article v-else-if="semLoteProcessado" class="panel">
+      <h2>Nenhuma planilha processada ainda</h2>
+      <p>Valide uma planilha e confirme a importação no servidor. Ao terminar, os indicadores e gráficos do lote aparecem aqui.</p>
+      <RouterLink class="btn primary" to="/app/upload">Validar planilha</RouterLink>
+      <RouterLink v-if="lotes.length" class="btn outline" to="/app/historico">Ver histórico de importações</RouterLink>
+    </article>
     <article v-else-if="erro" class="panel" role="alert">
       <h2>Não foi possível abrir o dashboard</h2>
       <p>{{ erro }}</p>
-      <RouterLink class="btn primary" to="/app/upload">Enviar uma planilha</RouterLink>
+      <RouterLink class="btn primary" to="/app/historico">Ver histórico de importações</RouterLink>
     </article>
 
     <template v-else-if="d">

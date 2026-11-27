@@ -1,24 +1,50 @@
 <script setup>
+// Histórico único: os lotes de upload_lote, os mesmos lidos pelo Dashboard e pelos Registros persistidos.
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { analysisClient } from '../services/analysis.js'
-import { dataStore } from '../stores/dataStore.js'
-const router = useRouter()
-const history = ref(null), page = ref(0), loading = ref(false), error = ref('')
-async function load() {
-  loading.value = true; error.value = ''
-  try { history.value = (await analysisClient.get('/imports', { params: { page: page.value, size: 25 } })).data }
-  catch(e) { error.value = e.message }
-  finally { loading.value = false }
+import { listarLotes } from '../services/uploads.js'
+
+const lotes = ref([])
+const carregando = ref(false)
+const erro = ref('')
+const data = valor => valor ? new Date(valor).toLocaleString('pt-BR') : '—'
+const STATUS = { PENDENTE: 'Pendente', PROCESSANDO: 'Processando', PROCESSADO: 'Processado', ERRO: 'Erro' }
+
+async function carregar() {
+  carregando.value = true
+  erro.value = ''
+  try { lotes.value = await listarLotes() }
+  catch (e) { erro.value = e.message }
+  finally { carregando.value = false }
 }
-async function open(id) {
-  if (loading.value) return
-  loading.value = true; error.value = ''
-  try { dataStore.analysis = (await analysisClient.get('/imports/' + id)).data; dataStore.error = ''; await router.push('/app/graficos') }
-  catch(e) { error.value = e.message }
-  finally { loading.value = false }
-}
-async function move(delta) { page.value += delta; await load() }
-onMounted(load)
+onMounted(carregar)
 </script>
-<template><section class="page"><div class="page-head"><div><p class="kicker">ANÁLISES NO SERVIDOR</p><h1>Histórico de importações</h1><span>Consulte os resultados dos lotes salvos no banco.</span></div></div><p v-if="error" role="alert">{{ error }}</p><p v-if="loading" role="status">Carregando…</p><article class="panel"><div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Data</th><th>Registros</th><th>Status</th><th>Resultado</th></tr></thead><tbody><tr v-for="item in history?.content || []" :key="item.id"><td>{{ item.fileName }}</td><td>{{ new Date(item.createdAt).toLocaleString('pt-BR') }}</td><td>{{ item.rowCount }}</td><td>{{ item.status }}</td><td><button class="btn outline" :disabled="loading || item.status !== 'COMPLETED'" @click="open(item.id)">Ver análise</button></td></tr></tbody></table></div><p v-if="!loading && !history?.content?.length">Nenhuma importação encontrada.</p><button class="btn outline" :disabled="loading || page === 0" @click="move(-1)">Anterior</button> Página {{ page + 1 }} <button class="btn outline" :disabled="loading || !history || page + 1 >= history.totalPages" @click="move(1)">Próxima</button><button v-if="error" class="btn outline" :disabled="loading" @click="load">Tentar novamente</button></article></section></template>
+
+<template>
+  <section class="page">
+    <div class="page-head"><div><p class="kicker">ANÁLISES NO SERVIDOR</p><h1>Histórico de importações</h1><span>Os 50 lotes mais recentes enviados ao servidor.</span></div><button class="btn outline" :disabled="carregando" @click="carregar">Atualizar</button></div>
+    <p v-if="carregando" role="status">Carregando…</p>
+    <article v-else-if="erro" class="panel" role="alert"><h2>Não foi possível carregar o histórico</h2><p>{{ erro }}</p><button class="btn primary" @click="carregar">Tentar novamente</button></article>
+    <article v-else-if="!lotes.length" class="panel"><h2>Nenhuma importação encontrada</h2><p>Valide uma planilha e confirme a importação no servidor para criar o primeiro lote.</p><RouterLink class="btn primary" to="/app/upload">Validar planilha</RouterLink></article>
+    <article v-else class="panel">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lote</th><th>Arquivo</th><th>Enviado em</th><th>Linhas</th><th>Status</th><th>Ações</th></tr></thead>
+        <tbody>
+          <tr v-for="l in lotes" :key="l.id">
+            <td>#{{ l.id }}</td>
+            <td>{{ l.arquivoNome }}</td>
+            <td>{{ data(l.criadoEm) }}</td>
+            <td>{{ l.totalLinhas }} recebidas · {{ l.linhasValidas }} {{ l.status === 'PROCESSADO' ? 'gravadas' : 'válidas' }}</td>
+            <td>{{ STATUS[l.status] || l.status }}<small v-if="l.status === 'ERRO' && l.mensagem" class="block">{{ l.mensagem }}</small></td>
+            <td>
+              <template v-if="l.status === 'PROCESSADO'">
+                <RouterLink class="btn outline" :to="{ name: 'dashboard', query: { loteId: l.id } }">Dashboard</RouterLink>
+                <RouterLink class="btn outline" :to="{ name: 'registros-servidor', query: { loteId: l.id } }">Registros</RouterLink>
+              </template>
+              <span v-else>—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table></div>
+    </article>
+  </section>
+</template>

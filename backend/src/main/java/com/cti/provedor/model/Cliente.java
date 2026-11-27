@@ -56,6 +56,9 @@ public class Cliente {
   private String email;
   @Column(length = 120) private String cidade;
   @Column(length = 2) private String uf;
+  // Gravado pelo ETL em Python (último lote que trouxe o cliente); o Java só lê.
+  @Column(name = "lote_id", insertable = false, updatable = false) private Long loteId;
+  public Long getLoteId() { return loteId; }
   public String getCidade() { return cidade; }
   public String getUf() { return uf; }
   public void setLocalidade(String cidade, String uf) { this.cidade = cidade; this.uf = uf; }

@@ -10,10 +10,9 @@ const auth = useAuthStore()
       <RouterLink to="/app/upload"><b>⇧</b> Validar planilha</RouterLink>
       <RouterLink to="/app/relatorios"><b>▤</b> Relatório de validação</RouterLink>
       <small>ANÁLISES NO SERVIDOR</small>
-      <RouterLink to="/app/dashboard"><b>▥</b> Dashboard do lote (ETL)</RouterLink>
-      <RouterLink to="/app/graficos"><b>▥</b> Dashboard</RouterLink>
-      <RouterLink to="/app/historico"><b>▤</b> Histórico de importações</RouterLink>
       <RouterLink to="/app/importacao-servidor"><b>⇧</b> Importação integrada</RouterLink>
+      <RouterLink to="/app/dashboard"><b>▥</b> Dashboard</RouterLink>
+      <RouterLink to="/app/historico"><b>▤</b> Histórico de importações</RouterLink>
       <RouterLink to="/app/registros-servidor"><b>▤</b> Registros persistidos</RouterLink>
       <template v-if="auth.usuario?.perfil === 'ADMIN'">
         <small>ADMINISTRAÇÃO</small>

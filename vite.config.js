@@ -7,6 +7,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [vue(), tailwindcss()],
     server: {
+      // Pastas de runtime/venv mudam durante o uso e disparavam recarregamentos do navegador.
+      watch: {
+        ignored: ['**/.venv/**', '**/.venv-analytics/**', '**/.runtime/**', '**/.npm-cache/**', '**/backend/target/**'],
+      },
       proxy: {
         '/api': {
           target: env.API_PROXY_TARGET || 'http://127.0.0.1:8080',

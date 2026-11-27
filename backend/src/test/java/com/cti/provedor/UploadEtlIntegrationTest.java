@@ -139,6 +139,49 @@ class UploadEtlIntegrationTest {
   }
 
   @Test
+  void planilhaDeContratosEnviaValorEStatusERegistrosListamOQueOEtlGravou() throws Exception {
+    var contrato = linha(2, "CLI900", "A", "120000");
+    contrato.put("servicosContratados", "Link Corporativo");
+    contrato.put("valorServico", new java.math.BigDecimal("642.29"));
+    contrato.put("statusContrato", "pendente");
+    var statusRuim = linha(3, "CLI901", "B", "100");
+    statusRuim.put("statusContrato", "SUSPENSO");
+    JsonNode resposta = enviar(pedido(2, 0, List.of(contrato, statusRuim)), 201);
+
+    assertEquals(1, resposta.at("/rejeitadas").size());
+    JsonNode enviado = mapper.readTree(ETL_CORPO.get());
+    assertEquals("PENDENTE", enviado.at("/linhas/0/statusContrato").asText());
+    assertEquals(642.29, enviado.at("/linhas/0/valorServico").asDouble());
+
+    // Simula o que banco.py grava para este lote.
+    long loteId = resposta.at("/lote/id").asLong();
+    String email = "ana-" + loteId + "@cti.local";
+    jdbc.update("insert into consultor (nome, email) values ('Ana Souza', ?)", email);
+    long consultor = jdbc.queryForObject("select id_consultor from consultor where email = ?", Long.class, email);
+    String nomeServico = "Link Corporativo " + loteId;
+    jdbc.update("insert into servico (nome) values (?)", nomeServico);
+    long servico = jdbc.queryForObject("select id_servico from servico where nome = ?", Long.class, nomeServico);
+    jdbc.update(
+        "insert into cliente (codigo_cti, id_consultor, nome_empresa, segmento, faturamento_anual, nivel, status, lote_id)"
+            + " values ('CLI900', ?, 'Empresa CLI900', 'Indústria', 120000, 'A', 'ATIVO', ?)",
+        consultor, loteId);
+    long cliente = jdbc.queryForObject("select id_cliente from cliente where codigo_cti = 'CLI900'", Long.class);
+    jdbc.update("insert into contrato (id_cliente, id_servico, data_inicio, valor, status, lote_id)"
+        + " values (?, ?, DATE '2025-01-15', 642.29, 'PENDENTE', ?)", cliente, servico, loteId);
+
+    mvc.perform(get("/api/uploads/" + loteId + "/registros").header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.lote.id").value(loteId))
+        .andExpect(jsonPath("$.registros.length()").value(1))
+        .andExpect(jsonPath("$.registros[0].codigoCliente").value("CLI900"))
+        .andExpect(jsonPath("$.registros[0].consultor").value("Ana Souza"))
+        .andExpect(jsonPath("$.registros[0].contratos[0].valor").value(642.29))
+        .andExpect(jsonPath("$.registros[0].contratos[0].status").value("PENDENTE"));
+    mvc.perform(get("/api/uploads/999999/registros").header("Authorization", "Bearer " + token))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   void pythonDesligadoDeixaLoteComErroEDashboardRecusa() throws Exception {
     SAUDE.set(503);
     JsonNode resposta = enviar(pedido(1, 0, List.of(linha(2, "CTI010", "A", "500000"))), 201);

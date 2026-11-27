@@ -4,6 +4,7 @@ As tabelas cliente, consultor, servico e contrato são as mesmas que o Spring Bo
 usa nas telas de gestão comercial; o Python só acrescenta a coluna lote_id.
 """
 import json
+import math
 import re
 import unicodedata
 
@@ -94,38 +95,65 @@ def _id_servico(conn, nome):
     return conn.execute(text("INSERT INTO servico (nome) VALUES (:nome) RETURNING id_servico"), {"nome": nome[:150]}).scalar_one()
 
 
+_CLIENTES = (
+    "INSERT INTO cliente (codigo_cti, id_consultor, nome_empresa, segmento, faturamento_anual, nivel,"
+    " status, cidade, uf, lote_id)"
+    " SELECT x.codigo, x.consultor, x.nome, x.segmento, x.fat, x.nivel, 'ATIVO', x.cidade, x.uf, :lote"
+    " FROM jsonb_to_recordset(CAST(:dados AS jsonb)) AS x(codigo text, consultor bigint, nome text,"
+    " segmento text, fat numeric, nivel text, cidade text, uf text)"
+    " ON CONFLICT (codigo_cti) DO UPDATE SET id_consultor = EXCLUDED.id_consultor,"
+    " nome_empresa = EXCLUDED.nome_empresa, segmento = EXCLUDED.segmento,"
+    " faturamento_anual = EXCLUDED.faturamento_anual, nivel = EXCLUDED.nivel, status = 'ATIVO',"
+    " cidade = EXCLUDED.cidade, uf = EXCLUDED.uf, lote_id = EXCLUDED.lote_id"
+    " RETURNING codigo_cti, id_cliente")
+_CONTRATOS_RECORDSET = ("jsonb_to_recordset(CAST(:dados AS jsonb))"
+                        " AS x(cliente bigint, servico bigint, data date, valor numeric, status text)")
+_CONTRATOS_ATUALIZAR = (
+    "UPDATE contrato c SET lote_id = :lote, status = x.status, valor = COALESCE(x.valor, c.valor)"
+    " FROM " + _CONTRATOS_RECORDSET +
+    " WHERE c.id_cliente = x.cliente AND c.id_servico = x.servico AND c.data_inicio = x.data")
+_CONTRATOS_INSERIR = (
+    "INSERT INTO contrato (id_cliente, id_servico, data_inicio, valor, status, lote_id)"
+    " SELECT x.cliente, x.servico, x.data, x.valor, x.status, :lote FROM " + _CONTRATOS_RECORDSET +
+    " WHERE NOT EXISTS (SELECT 1 FROM contrato c"
+    " WHERE c.id_cliente = x.cliente AND c.id_servico = x.servico AND c.data_inicio = x.data)")
+
+
+def _numero_ou_nulo(valor):
+    """O pandas troca None por NaN em colunas numéricas; NaN não é JSON válido."""
+    return None if valor is None or (isinstance(valor, float) and math.isnan(valor)) else float(valor)
+
+
 def gravar_resultado(engine, lote_id, res, resultado):
-    """Grava tudo em UMA transação: se algo falhar no meio, o banco desfaz (ROLLBACK)."""
+    """Grava tudo em UMA transação: se algo falhar no meio, o banco desfaz (ROLLBACK).
+
+    Clientes e contratos vão em lote (jsonb_to_recordset): o número de comandos não cresce com
+    as linhas. Linha a linha, um banco remoto (Azure, ~150 ms por ida e volta) levava minutos.
+    """
     df = res.tratado
     with engine.begin() as conn:
-        for nome in sorted(df["segmento"].unique()):
-            conn.execute(text("INSERT INTO segmento (nome) VALUES (:n) ON CONFLICT (nome) DO NOTHING"), {"n": nome})
+        conn.execute(text("INSERT INTO segmento (nome) SELECT unnest(CAST(:nomes AS text[])) ON CONFLICT (nome) DO NOTHING"),
+                     {"nomes": sorted(df["segmento"].unique())})
         consultores = {nome: _id_consultor(conn, nome) for nome in df["consultor"].unique()}
         servicos = {nome: _id_servico(conn, nome) for lista in df["servicos"] for nome in lista}
+        # O ETL já rejeita código repetido; o ON CONFLICT não pode tocar a mesma linha duas vezes.
+        clientes = [{"codigo": linha.codigo_cliente, "consultor": int(consultores[linha.consultor]),
+                     "nome": linha.nome_cliente[:180], "segmento": linha.segmento[:100],
+                     "fat": float(linha.faturamento_anual), "nivel": linha.nivel_cliente,
+                     "cidade": linha.cidade, "uf": linha.uf} for linha in df.itertuples()]
+        ids = dict(conn.execute(text(_CLIENTES), {"dados": json.dumps(clientes), "lote": lote_id}).all())
+        # Mesma chave (cliente, serviço, data) no lote: vale a primeira ocorrência.
+        contratos = {}
         for linha in df.itertuples():
-            # :lote e não texto colado: evita SQL injection e erro com aspas no nome.
-            id_cliente = conn.execute(text(
-                "INSERT INTO cliente (codigo_cti, id_consultor, nome_empresa, segmento, faturamento_anual, nivel,"
-                " status, cidade, uf, lote_id)"
-                " VALUES (:codigo, :consultor, :nome, :segmento, :fat, :nivel, 'ATIVO', :cidade, :uf, :lote)"
-                " ON CONFLICT (codigo_cti) DO UPDATE SET id_consultor = EXCLUDED.id_consultor,"
-                " nome_empresa = EXCLUDED.nome_empresa, segmento = EXCLUDED.segmento,"
-                " faturamento_anual = EXCLUDED.faturamento_anual, nivel = EXCLUDED.nivel, status = 'ATIVO',"
-                " cidade = EXCLUDED.cidade, uf = EXCLUDED.uf, lote_id = EXCLUDED.lote_id"
-                " RETURNING id_cliente"),
-                {"codigo": linha.codigo_cliente, "consultor": consultores[linha.consultor],
-                 "nome": linha.nome_cliente[:180], "segmento": linha.segmento[:100], "fat": linha.faturamento_anual,
-                 "nivel": linha.nivel_cliente, "cidade": linha.cidade, "uf": linha.uf, "lote": lote_id},
-            ).scalar_one()
             for servico in linha.servicos:
-                params = {"cliente": id_cliente, "servico": servicos[servico], "data": linha.data_contratacao, "lote": lote_id}
-                atualizado = conn.execute(text(
-                    "UPDATE contrato SET lote_id = :lote WHERE id_cliente = :cliente AND id_servico = :servico"
-                    " AND data_inicio = CAST(:data AS DATE)"), params).rowcount
-                if not atualizado:
-                    conn.execute(text(
-                        "INSERT INTO contrato (id_cliente, id_servico, data_inicio, status, lote_id)"
-                        " VALUES (:cliente, :servico, CAST(:data AS DATE), 'ATIVO', :lote)"), params)
+                chave = (int(ids[linha.codigo_cliente]), int(servicos[servico]), linha.data_contratacao)
+                contratos.setdefault(chave, (_numero_ou_nulo(getattr(linha, "valor_servico", None)),
+                                             getattr(linha, "status_contrato", None) or "ATIVO"))
+        if contratos:
+            dados = json.dumps([{"cliente": c, "servico": s, "data": d, "valor": valor, "status": status}
+                                for (c, s, d), (valor, status) in contratos.items()])
+            conn.execute(text(_CONTRATOS_ATUALIZAR), {"dados": dados, "lote": lote_id})
+            conn.execute(text(_CONTRATOS_INSERIR), {"dados": dados, "lote": lote_id})
         conn.execute(text(
             "INSERT INTO estatistica_lote (lote_id, resultado, criado_em) VALUES (:lote, :json, now())"
             " ON CONFLICT (lote_id) DO UPDATE SET resultado = EXCLUDED.resultado, criado_em = now()"),

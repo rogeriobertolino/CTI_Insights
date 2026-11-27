@@ -80,6 +80,7 @@ SEGMENTOS = {
 CAMPOS_ETL = ("codigo_cliente", "nome_cliente", "consultor", "segmento", "nivel_cliente",
               "faturamento_anual", "servicos_contratados", "data_contratacao", "cidade", "uf")
 MINUSCULAS = {"da", "de", "do", "das", "dos", "e"}
+STATUS_CONTRATO = ("ATIVO", "PENDENTE", "CANCELADO")
 
 
 @dataclass
@@ -167,6 +168,9 @@ def tratar(bruto):
             "cidade": titulo(original.get("cidade")) or None,
             "uf": limpar_texto(original.get("uf")).upper() or None,
             "linha_origem": int(linha_origem),
+            # Opcionais (planilha de contratos): sem eles o contrato fica ATIVO e sem valor.
+            "valor_servico": parse_numero(original.get("valor_servico")),
+            "status_contrato": limpar_texto(original.get("status_contrato")).upper() or "ATIVO",
         }
         motivos = []
         if not limpo["codigo_cliente"]: motivos.append("código do cliente vazio")
@@ -179,6 +183,8 @@ def tratar(bruto):
         if not limpo["servicos"]: motivos.append("nenhum serviço contratado")
         if limpo["data_contratacao"] is None: motivos.append("data de contratação inválida")
         if limpo["uf"] and not re.fullmatch(r"[A-Z]{2}", limpo["uf"]): motivos.append("UF deve ter 2 letras")
+        if limpo["valor_servico"] is not None and limpo["valor_servico"] < 0: motivos.append("valor do serviço negativo")
+        if limpo["status_contrato"] not in STATUS_CONTRATO: motivos.append("status do contrato deve ser ATIVO, PENDENTE ou CANCELADO")
         if motivos:
             rejeitadas.append({"linha": limpo["linha_origem"], "codigoCliente": limpo["codigo_cliente"], "motivo": "; ".join(motivos)})
             continue
@@ -196,7 +202,7 @@ def tratar(bruto):
         limpo["data_contratacao"] = limpo["data_contratacao"].isoformat()
         linhas.append(limpo)
     colunas = ["codigo_cliente", "nome_cliente", "consultor", "segmento", "nivel_cliente", "faturamento_anual",
-               "servicos", "data_contratacao", "mes", "cidade", "uf", "linha_origem"]
+               "servicos", "data_contratacao", "mes", "cidade", "uf", "linha_origem", "valor_servico", "status_contrato"]
     segmentos = [{"original": a, "padronizado": b, "ocorrencias": n}
                  for (a, b), n in sorted(segmentos_originais.items())]
     return ResultadoTransformacao(pd.DataFrame(linhas, columns=colunas), rejeitadas, avisos, correcoes,

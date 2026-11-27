@@ -132,6 +132,8 @@ public class PythonEtlService {
               linha.put("dataContratacao", l.dataContratacao());
               linha.put("cidade", l.cidade());
               linha.put("uf", l.uf());
+              linha.put("valorServico", l.valorServico());
+              linha.put("statusContrato", l.statusContrato());
               return linha;
             })
         .toList();
