@@ -1,12 +1,24 @@
+# Blueprint do Render: API Java + ETL Python. O PostgreSQL fica no Azure.
+# Segredos e o endereço do banco ficam com sync:false (preenchidos no painel, nunca no Git).
+envVarGroups:
+  - name: cti-etl-shared
+    envVars:
+      # Mesma chave nos dois serviços (cabeçalho X-ETL-Key entre Spring e Python).
+      - key: ETL_API_KEY
+        generateValue: true
+
 services:
   - type: web
     name: cti-insights-api
     runtime: docker
+    region: virginia
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     plan: free
     healthCheckPath: /actuator/health
     envVars:
+      - fromGroup: cti-etl-shared
+      # jdbc:postgresql://HOST:5432/BANCO?sslmode=require
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_USER
@@ -14,13 +26,21 @@ services:
       - key: DATABASE_PASSWORD
         sync: false
       - key: JWT_SECRET_BASE64
-        sync: false
+        generateValue: true
       - key: CORS_ORIGIN
-        sync: false
+        value: https://cti-insights-pink.vercel.app
+      - key: RESET_PASSWORD_URL
+        value: https://cti-insights-pink.vercel.app/redefinir-senha
+      # https://<servico-etl>.onrender.com/etl
       - key: ETL_URL
         sync: false
-      - key: ETL_API_KEY
-        sync: false
+      # Plano free tem 512 MB: limita heap e threads para a JVM caber.
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: "20"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "4"
       - key: PYTHON_EXECUTABLE
         value: python3
       - key: PYTHON_SCRIPT
@@ -29,17 +49,29 @@ services:
         value: native
       - key: PYTHON_TIMEOUT_SECONDS
         value: "120"
+
   - type: web
     name: cti-insights-etl
     runtime: docker
+    region: virginia
     dockerfilePath: ./analytics-python/Dockerfile.api
     dockerContext: .
     plan: free
     healthCheckPath: /saude
     envVars:
+      - fromGroup: cti-etl-shared
       - key: PORT
         value: "8000"
-      - key: DATABASE_URL
+      # Campos separados evitam ter de codificar caracteres especiais da senha numa URL.
+      - key: DB_HOST
         sync: false
-      - key: ETL_API_KEY
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_NAME
         sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        value: require

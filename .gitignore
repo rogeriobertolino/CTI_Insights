@@ -41,3 +41,5 @@ analytics-python/dados/*
 !analytics-python/dados/.gitkeep
 
 .npm-cache/
+.vercel
+.env*

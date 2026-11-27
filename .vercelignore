@@ -1,0 +1,18 @@
+# A Vercel só publica o frontend (Vite); o restante fica fora do upload.
+node_modules
+dist
+.npm-cache
+.venv
+.venv-analytics
+.runtime
+.env
+.env.local
+backend
+analytics-python
+python
+database
+deploy
+docs
+sample-data
+scripts
+tests
