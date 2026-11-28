@@ -66,6 +66,7 @@ public class SecurityConfig {
                     "/api/auth/recuperar-senha",
                     "/api/auth/redefinir-senha",
                     "/actuator/health",
+                    "/api/health",
                     "/error")
                 .permitAll()
                 .requestMatchers("/api/admin", "/api/admin/**")

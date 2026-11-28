@@ -8,7 +8,7 @@ from functools import lru_cache
 from typing import Any
 
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from analise import calcular
@@ -41,7 +41,8 @@ def obter_engine():
     return engine
 
 
-def conferir_chave(x_etl_key):
+def conferir_chave(x_etl_key: str | None = Header(default=None)):
+    """Dependência: roda ANTES de validar o JSON, então sem chave a resposta é 401 (não 422)."""
     chave = etl_api_key()
     if chave and not hmac.compare_digest((x_etl_key or "").encode(), chave.encode()):
         raise HTTPException(401, "Chave inválida.")
@@ -53,10 +54,9 @@ def saude() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/etl")
-def etl(pedido: Pedido, x_etl_key: str | None = Header(default=None)):
+@app.post("/etl", dependencies=[Depends(conferir_chave)])
+def etl(pedido: Pedido):
     """Recebe as linhas válidas, limpa, calcula e grava no banco."""
-    conferir_chave(x_etl_key)
     try:
         engine = obter_engine()
         lote_id = pedido.loteId or criar_lote(engine, pedido.arquivoNome, pedido.recebidas,
@@ -86,8 +86,7 @@ def testar(linhas: list[dict[str, Any]]):
             "resultado": resultado}
 
 
-@app.get("/lotes")
-def lotes(x_etl_key: str | None = Header(default=None)):
+@app.get("/lotes", dependencies=[Depends(conferir_chave)])
+def lotes():
     """Desafio da aula: ver os lotes gravados sem abrir o DBeaver."""
-    conferir_chave(x_etl_key)
     return listar_lotes(obter_engine())
