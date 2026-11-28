@@ -1,8 +1,15 @@
 import axios from 'axios'
 import { obterToken, limparToken } from './token.js'
 
-export function criarCliente(baseURL, timeout = 15000) {
-  const origin = (import.meta.env?.VITE_BACKEND_ORIGIN || '').replace(/\/$/, '')
+const origin = (import.meta.env?.VITE_BACKEND_ORIGIN || '').trim().replace(/\/$/, '')
+
+// No plano grátis do Render a API "dorme" e leva até ~90 s para acordar.
+export function acordarBackend() {
+  if (!origin || typeof fetch !== 'function') return
+  fetch(origin + '/actuator/health', { cache: 'no-store', mode: 'no-cors' }).catch(() => {})
+}
+
+export function criarCliente(baseURL, timeout = 90000) {
   const address = /^https?:\/\//i.test(baseURL) ? baseURL : origin + baseURL
   const client = axios.create({ baseURL: address, timeout, withCredentials: false })
   client.interceptors.request.use(config => {

@@ -5,6 +5,7 @@ import { useUploadStore } from './stores/uploadStore.js'
 import { useCadastrosStore } from './stores/cadastros.js'
 import App from './App.vue' // Importa o componente raiz da aplicação
 import router from './router/index.js' // Importa as rotas de src/router/index.js
+import { acordarBackend } from './services/Api.js'
 import './assets/styles/style.css' // Importa o Tailwind CSS
 import './assets/styles/validation.css'
 
@@ -19,3 +20,4 @@ window.addEventListener('cti:auth-expired', () => {
   router.push('/login')
 })
 app.mount('#app') // Monta a aplicação no elemento com id "app"
+acordarBackend() // Já começa a acordar a API enquanto a pessoa digita o login
