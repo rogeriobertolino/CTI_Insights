@@ -1,7 +1,8 @@
 import axios from 'axios'
 import { obterToken, limparToken } from './token.js'
 
-const origin = (import.meta.env?.VITE_BACKEND_ORIGIN || '').trim().replace(/\/$/, '')
+// Remove BOM/espaços que alguns terminais acrescentam ao gravar a variável na Vercel.
+const origin = (import.meta.env?.VITE_BACKEND_ORIGIN || '').replace(/^[﻿\s]+|\s+$/g, '').replace(/\/$/, '')
 
 // No plano grátis do Render a API "dorme" e leva até ~90 s para acordar.
 export function acordarBackend() {
