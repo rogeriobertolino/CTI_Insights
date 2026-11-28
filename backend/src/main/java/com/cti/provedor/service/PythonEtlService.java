@@ -28,7 +28,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class PythonEtlService {
   private static final Logger LOG = LoggerFactory.getLogger(PythonEtlService.class);
   static final String PYTHON_DESLIGADO =
-      "Não foi possível falar com o serviço Python. Ligue o uvicorn (porta 8000) e envie a planilha de novo.";
+      "Não foi possível falar com o serviço Python (ETL_URL). Confira se ele está no ar"
+          + " (no PC: uvicorn na porta 8000) e envie a planilha de novo.";
 
   private final UploadLoteRepository lotes;
   private final ObjectMapper json;
@@ -37,19 +38,23 @@ public class PythonEtlService {
   private final URI saudeUrl;
   private final String chave;
   private final Duration timeout;
+  private final Duration saudeTimeout;
 
   public PythonEtlService(
       UploadLoteRepository lotes,
       ObjectMapper json,
       @Value("${cti.etl.url:http://localhost:8000/etl}") String url,
       @Value("${cti.etl.api-key:}") String chave,
-      @Value("${cti.etl.timeout-seconds:120}") long timeoutSegundos) {
+      @Value("${cti.etl.timeout-seconds:120}") long timeoutSegundos,
+      @Value("${cti.etl.saude-timeout-seconds:90}") long saudeTimeoutSegundos) {
     this.lotes = lotes;
     this.json = json;
     this.etlUrl = URI.create(url);
     this.saudeUrl = etlUrl.resolve("saude");
     this.chave = chave == null ? "" : chave.trim();
     this.timeout = Duration.ofSeconds(timeoutSegundos);
+    // No Render free o Python "dorme" e leva ~20-60 s para acordar no primeiro GET /saude.
+    this.saudeTimeout = Duration.ofSeconds(saudeTimeoutSegundos);
     this.http =
         HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
@@ -106,7 +111,7 @@ public class PythonEtlService {
   /** GET /saude: "você está ligado?" antes de mandar o trabalho. */
   boolean pythonLigado() {
     try {
-      var pedido = HttpRequest.newBuilder(saudeUrl).timeout(Duration.ofSeconds(5)).GET().build();
+      var pedido = HttpRequest.newBuilder(saudeUrl).timeout(saudeTimeout).GET().build();
       return http.send(pedido, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
     } catch (IOException error) {
       return false;
