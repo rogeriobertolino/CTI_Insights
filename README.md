@@ -4,7 +4,7 @@ Pipeline de análise de dados comerciais:
 
 `Excel → Vue 3 → Spring Boot → Python → PostgreSQL → Chart.js`
 
-## Aula 12 — ETL em Python com FastAPI
+## Arquitetura e ETL
 
 ```text
 Vue 3 ──JSON──▶ Spring Boot ──POST /etl (X-ETL-Key)──▶ FastAPI + pandas ──SQLAlchemy──▶ PostgreSQL
@@ -25,7 +25,7 @@ Vue 3 ──JSON──▶ Spring Boot ──POST /etl (X-ETL-Key)──▶ FastA
 | `analytics-python/` | FastAPI: recebe o JSON, limpa, calcula, gera as frases e grava `cliente`, `consultor`, `segmento`, `servico`, `contrato`, `estatistica_lote`. |
 | `database/schema.sql` | As tabelas do PostgreSQL (local, Neon ou Azure). |
 
-### Rodar em três terminais (como na aula)
+### Rodar em três terminais
 
 ```powershell
 # Terminal 1 — Python (porta 8000)
@@ -60,24 +60,24 @@ SELECT resultado::json -> 'resumo' ->> 'media' FROM estatistica_lote WHERE lote_
 
 As tabelas `cliente`, `consultor`, `servico` e `contrato` são as mesmas das telas de gestão comercial; reenviar a mesma planilha atualiza os clientes (por `codigo_cti`) sem duplicar contratos. Outros formatos de planilha (carteira anual, contratos com valor) continuam no fluxo anterior (`POST /api/v1/imports`).
 
-### Aula 10 — roteiro de testes JWT
+### Aprovação de cadastros
 
-Por padrão, um cadastro novo fica **pendente** até um admin aprovar (`/app/admin/cadastros`) e o login devolve 403 até lá. Para seguir os 4 testes do Thunder Client exatamente como no slide (cadastro 201 → login 200), suba o backend com `CADASTRO_REQUER_APROVACAO=false`. O backend compila com `--release 25` e tem Maven Wrapper (`.\mvnw.cmd clean install`).
+Por padrão, um cadastro novo fica **pendente** até um admin aprovar (`/app/admin/cadastros`) e o login devolve 403 até lá. Para dispensar a aprovação em testes locais, suba o backend com `CADASTRO_REQUER_APROVACAO=false`. O backend compila com `--release 25` e tem Maven Wrapper (`.\mvnw.cmd clean install`).
 
-## Atividade individual — validação de planilha com Pinia
+## Validação de planilhas
 
-A atividade utiliza Vue 3 e Pinia no fluxo **Excel → `/app/upload` → store → `/app/relatorios`**. A leitura e a validação acontecem no navegador; essa funcionalidade funciona sem Java, Python ou banco de dados.
+A validação utiliza Vue 3 e Pinia no fluxo **Excel → `/app/upload` → store → `/app/relatorios`**. A leitura e a validação acontecem no navegador; essa funcionalidade funciona sem Java, Python ou banco de dados.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Abra o endereço informado pelo Vite e acesse `/app/upload`. Baixe o modelo Excel com dois registros válidos, preencha a planilha e envie o arquivo. A tela também oferece uma demonstração explícita com sete registros para experimentar os erros. Os dados ficam somente na memória da sessão: atualizar a página ou limpar a análise apaga o resultado temporário.
+Abra o endereço informado pelo Vite e acesse `/app/upload`. Baixe um dos modelos, preencha a planilha e envie o arquivo. Os dados ficam somente na memória da sessão: atualizar a página ou limpar a análise apaga o resultado temporário.
 
 ### Formato e validações
 
-- Arquivo `.xlsx` de até 5 MiB, com análise da primeira aba, no máximo 10.000 registros e 100 colunas. A área utilizada deve terminar até a linha 10.001 e a coluna CV.
+- Arquivo `.xlsx`, `.xls` ou `.csv` de até 5 MiB, com análise da primeira aba, no máximo 10.000 registros e 100 colunas. A área utilizada deve terminar até a linha 10.001 e a coluna CV.
 - Cabeçalhos obrigatórios: `codigo`, `nome` e `email` no modelo de clientes. Bases comerciais com `codigo`, `nome` e `segmento` também são aceitas, com e-mail opcional. Também são aceitos aliases como `Código`, `Código Cliente`, `Nome Cliente` e `E-mail`. Cabeçalhos ausentes, vazios ou duplicados impedem a importação.
 - `status` e `nivel` são opcionais. Quando preenchidos, aceitam respectivamente `Ativo`, `Inativo` ou `Pendente`, e `A`, `B` ou `C`.
 - São identificados campos obrigatórios vazios, espaços no início/fim ou repetidos, e-mails inválidos, nomes e códigos fora do padrão, além de textos que precisam de padronização.
@@ -86,7 +86,7 @@ Abra o endereço informado pelo Vite e acesse `/app/upload`. Baixe o modelo Exce
 
 ### State, getters e actions
 
-A store está em [`src/stores/planilha.js`](src/stores/planilha.js), com as três partes identificadas no código.
+A store está em [`src/stores/uploadStore.js`](src/stores/uploadStore.js), com as três partes identificadas no código.
 
 | Parte | Propriedades ou métodos | Responsabilidade |
 | --- | --- | --- |
@@ -98,19 +98,15 @@ O relatório apresenta nome do arquivo, aba, data da validação, total de regis
 
 A leitura utiliza SheetJS `0.20.3`, fixado em `package.json` pelo CDN oficial. A [documentação de instalação do SheetJS](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/) informa que o pacote `xlsx` do registro público npm permanece na versão antiga `0.18.5`; mantenha a origem declarada neste projeto.
 
-### Entrega
-
-O relatório escrito da atividade está em [`docs/Relatorio_Atividade_Pinia.docx`](docs/Relatorio_Atividade_Pinia.docx), com campos para preencher nome e data. O repositório configurado é [CTI_Insights no GitHub](https://github.com/rogeriobertolino/CTI_Insights). Para entregar, preencha o documento e publique as alterações por commit e push; a existência do endereço remoto não significa que as alterações locais já foram publicadas.
-
 ### Importação no servidor: um único caminho
 
-Toda planilha validada segue o mesmo fluxo da Aula 12: Vue → Spring (`POST /api/uploads/validadas`) → FastAPI (`POST /etl`) → PostgreSQL. As telas **Dashboard** (`/app/dashboard`), **Histórico de importações** (`/app/historico`) e **Registros persistidos** (`/app/registros-servidor`) leem os mesmos lotes (`upload_lote`). O endereço antigo `/app/graficos` redireciona para o dashboard.
+Toda planilha validada segue o mesmo fluxo: Vue → Spring (`POST /api/uploads/validadas`) → FastAPI (`POST /etl`) → PostgreSQL. As telas **Dashboard** (`/app/dashboard`), **Histórico de importações** (`/app/historico`) e **Registros persistidos** (`/app/registros-servidor`) leem os mesmos lotes (`upload_lote`). O endereço antigo `/app/graficos` redireciona para o dashboard.
 
 Para importar, a planilha precisa das colunas de cliente (`codigo`, `nome`, `consultor`, `segmento`, `nivel`, `faturamento`), de serviço (`servicos_contratados` ou `servico`) e de data (`data_contratacao` ou `data_inicio`). São aceitos os dois modelos:
 
 | Modelo | Exemplo | Conversão para o ETL |
 |---|---|---|
-| Carteira anual (Aula 12) | `sample-data/dados.xlsx` | Envio direto; vários serviços separados por `;`. |
+| Carteira anual | `sample-data/dados.xlsx` | Envio direto; vários serviços separados por `;`. |
 | Contratos | `CTI_Insights_Base_Validacao_300_Registros.xlsx` | `servico` → serviços, `data_inicio` → data de contratação, `faturamento_mensal` × 12, `valor_servico` e `status_contrato` gravados no contrato. |
 
 Planilhas sem essas colunas continuam com validação e relatório locais; a tela de importação informa quais colunas faltam. As instruções abaixo descrevem o ambiente integrado.
@@ -119,7 +115,7 @@ Planilhas sem essas colunas continuam com validação e relatório locais; a tel
 
 - `src/`: front-end Vue 3, upload, relatórios e dashboards Chart.js.
 - `backend/`: API Spring Boot responsável por validação, coordenação e persistência.
-- `analytics-python/`: serviço FastAPI do ETL (Aula 12) e análises independentes.
+- `analytics-python/`: serviço FastAPI do ETL e análises independentes.
 - `python/`: script do fluxo anterior de importação (`POST /api/v1/imports`), mantido no backend, mas não usado pelas telas.
 - `database/schema.sql`: tabelas do PostgreSQL.
 - `compose.yml`: PostgreSQL e API para execução integrada.

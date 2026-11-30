@@ -1,6 +1,6 @@
 # Ciência de dados do CTI Insights
 
-## Adaptações ao material da aula
+## Adaptações
 
 Ambiente corrigido em 12/11/2026: pandas 2.3.3 e SciPy 1.16.3 no `.venv-analytics`. Os 10 testes do ETL passaram e o Uvicorn respondeu HTTP 200 em `/saude`. Para iniciar na raiz sem ativar o ambiente: `.\.venv-analytics\Scripts\python.exe -m uvicorn api:app --app-dir analytics-python --port 8000`. O instalador valida as importações com limite de 120 segundos para diagnosticar bloqueios de bibliotecas nativas.
 
@@ -14,7 +14,7 @@ No Docker Compose, preencha `JWT_SECRET_BASE64` e `ETL_API_KEY` no `.env` e exec
 
 Referências de implementação: [série de períodos no pandas](https://pandas.pydata.org/docs/reference/api/pandas.period_range.html) e [ordem de inicialização no Compose](https://docs.docker.com/compose/how-tos/startup-order/).
 
-## Serviço ETL da Aula 12 (FastAPI)
+## Serviço ETL (FastAPI)
 
 | Arquivo | Papel |
 |---|---|
