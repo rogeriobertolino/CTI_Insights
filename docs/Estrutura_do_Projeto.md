@@ -1,6 +1,6 @@
 # Organização do CTI Insights
 
-Revisão de 22/10/2026. Referência: Aula 10 de Desenvolvimento Backend, páginas 3, 14 e 15–23.
+Revisão de 22/10/2026.
 
 ## Pastas e responsabilidades
 
@@ -52,21 +52,15 @@ onde as ferramentas os procuram. Os testes Java seguem a convenção Maven.
 Os dois diretórios Python têm responsabilidades diferentes e continuam nos
 caminhos usados pelos contêineres e pela API.
 
-## Relação com o material da aula
+## Autenticação
 
-A página 3 apresenta as seis camadas gerais. A página 14 detalha a pasta
-`security/`, também explicada na página 21. Por isso, `config/` contém
-`SecurityConfig` e `security/` contém a implementação JWT. O pacote do projeto
-permanece `com.cti.provedor`; o nome `br.senai.aula09` é o pacote do exemplo.
+`config/` contém `SecurityConfig` e `security/` contém a implementação JWT.
+O pacote do projeto é `com.cti.provedor`.
 
 O projeto tem Web, JPA, PostgreSQL, Security, Validation e JJWT no POM;
 entidade `Usuario`, enum `Perfil`, DTOs de cadastro/login/resposta, BCrypt,
 `AuthService`, filtro JWT, rotas autenticadas e configuração por ambiente.
 A conexão real com Azure não foi validada nesta revisão de organização.
-
-A avaliação de 19/10 em `Avaliacao_Aula_10.md` registra o estado anterior à
-implementação JWT. Para a estrutura atual, use este documento; para o
-funcionamento da autenticação, use `Autenticacao_JWT_Aula_10.md`.
 
 ## Verificação local
 
