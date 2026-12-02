@@ -12,11 +12,11 @@ def _num(valor, casas=2):
 
 
 def _resumo_serie(serie):
-    """Média, mediana, desvio padrão, mínimo, máximo e quartis de uma coluna numérica."""
+    """Média, mediana, desvio padrão, mínimo, máximo, amplitude e quartis de uma coluna numérica."""
     serie = serie.dropna().astype(float)
     if serie.empty:
         return {"total": 0, "media": None, "mediana": None, "desvioPadrao": None,
-                "minimo": None, "maximo": None, "q1": None, "q3": None}
+                "minimo": None, "maximo": None, "amplitude": None, "q1": None, "q3": None}
     return {
         "total": _num(serie.sum()),
         "media": _num(serie.mean()),
@@ -24,6 +24,8 @@ def _resumo_serie(serie):
         "desvioPadrao": _num(serie.std()) if len(serie) > 1 else None,
         "minimo": _num(serie.min()),
         "maximo": _num(serie.max()),
+        # Amplitude = máximo - mínimo: quanto os faturamentos se espalham de ponta a ponta.
+        "amplitude": _num(serie.max() - serie.min()),
         "q1": _num(serie.quantile(0.25)),
         "q3": _num(serie.quantile(0.75)),
     }

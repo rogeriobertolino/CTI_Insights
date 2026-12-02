@@ -1,228 +1,258 @@
 # CTI Insights
 
-Pipeline de análise de dados comerciais:
+![SENAI](https://img.shields.io/badge/SENAI-An%C3%A1lise%20e%20Desenvolvimento%20de%20Sistemas-blue?style=for-the-badge)
+![Período](https://img.shields.io/badge/Per%C3%ADodo-2%C2%BA%20Semestre%2F2026-informational?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Em%20produ%C3%A7%C3%A3o-success?style=for-the-badge)
 
-`Excel → Vue 3 → Spring Boot → Python → PostgreSQL → Chart.js`
+**Projeto Integrador** do curso de **Análise e Desenvolvimento de Sistemas (ADS)** do **SENAI**, 2º semestre de 2026, baseado na Situação de Aprendizagem proposta pela empresa **Provedor CTI**.
 
-## Arquitetura e ETL
+O CTI Insights é uma aplicação web para **validar e analisar as planilhas comerciais** da Provedor CTI. O usuário envia a planilha de clientes, vê os erros antes de qualquer envio e acompanha os indicadores da carteira em um dashboard. **Somente as linhas válidas são gravadas.**
 
-```text
-Vue 3 ──JSON──▶ Spring Boot ──POST /etl (X-ETL-Key)──▶ FastAPI + pandas ──SQLAlchemy──▶ PostgreSQL
-  ▲                 │ valida de novo, grava upload_lote (PENDENTE)              │ limpa, calcula, grava
-  └── GET /api/dashboard?loteId=N ◀── Spring lê estatistica_lote ◀──────────────┘
+## Em produção
+
+| Serviço | Endereço | Hospedagem |
+|---|---|---|
+| Aplicação (front-end) | https://cti-insights-pink.vercel.app | Vercel |
+| API (back-end Java) | https://cti-insights-api-h2md.onrender.com/api/health | Render (Docker) |
+| Serviço de dados (Python) | https://cti-insights-etl-jkm2.onrender.com/saude | Render (Docker) |
+| Documentação do Python | [/docs](https://cti-insights-etl-jkm2.onrender.com/docs) · [/redoc](https://cti-insights-etl-jkm2.onrender.com/redoc) | Render |
+| Banco de dados | PostgreSQL gerenciado (Azure Database for PostgreSQL) | Azure |
+
+> Os serviços do Render estão no plano gratuito e "dormem" quando ficam parados. O primeiro acesso pode levar até 1 minuto. O front já dispara um "acordar" na API quando a página abre.
+
+## Unidades curriculares integradas
+
+- **Frameworks Front-end:** interface Vue 3 e experiência de navegação.
+- **Desenvolvimento Back-end:** API Spring Boot, segurança com JWT e regras de negócio.
+- **Ciência de Dados:** ETL, limpeza dos dados, estatística e geração de insights em Python.
+- **Computação em Nuvem:** deploy na Vercel, no Render e no Azure.
+- **Automação Industrial** e **Relações Humanas e Cidadania:** documentadas em [`docs/`](docs/).
+
+## Pastas e o papel de cada uma
+
+| Pasta | Camada | O que faz | Documentação |
+|---|---|---|---|
+| `src/` (+ `index.html`, `vite.config.js`, `package.json` na raiz) | **Front-end** | Vue 3: login, leitura e validação do `.xlsx` no navegador, envio das linhas válidas, dashboards e gestão de contas | [frontend/README.md](frontend/README.md) |
+| `backend/` | **Back-end** | Spring Boot: autenticação JWT, autorização por perfil, revalidação das linhas, criação do lote e chamada ao Python | [backend/README.md](backend/README.md) |
+| `analytics-python/` | **Ciência de dados** | FastAPI + pandas: limpa, padroniza, calcula as estatísticas, escreve os insights e grava os dados analíticos | [analytics-python/README.md](analytics-python/README.md) |
+| `database/` | Banco | `schema.sql` com todas as tabelas (PostgreSQL local, Neon ou Azure) | — |
+| `deploy/`, `render.yaml`, `vercel.json` | Nuvem | Blueprint do Render, configuração da Vercel, migrações e Bicep do Azure | [deploy/azure/README.md](deploy/azure/README.md) |
+| `sample-data/` | Testes | `dados.xlsx`: planilha de exemplo (38 linhas, 32 válidas) | — |
+| `tests/`, `testes/` | Testes | Testes do front (`node --test`), do Python (`unittest`) e o teste integrado `testes/testar_tudo.py` | — |
+| `docs/` | Documentação | Relatórios das demais disciplinas e guias complementares | — |
+| `python/` | Legado | Script do fluxo antigo de importação (`POST /api/v1/imports`), mantido por compatibilidade | — |
+
+> **Por que o front-end não está em `frontend/`?** O projeto Vue está na raiz do repositório porque a Vercel e o Vite foram configurados assim desde o início. A pasta `frontend/` contém apenas o README que documenta essa camada.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    U(("Usuário")) --> F["Front-end<br/>Vue 3 · Vercel"]
+    F -->|"HTTPS + JSON<br/>Authorization: Bearer JWT"| J["Back-end<br/>Spring Boot · Render"]
+    J -->|"POST /etl<br/>X-ETL-Key"| P["Ciência de dados<br/>FastAPI · Render"]
+    J <-->|"JDBC (Spring Data JPA)<br/>usuarios, upload_lote, telemetria<br/>lê estatistica_lote"| DB[("PostgreSQL<br/>Azure · Neon · local")]
+    P <-->|"SQLAlchemy + psycopg<br/>cliente, contrato, consultor,<br/>segmento, servico, estatistica_lote"| DB
 ```
 
-1. O Vue lê a planilha, valida e envia **só as linhas válidas** em JSON para `POST /api/uploads/validadas`.
-2. O Spring revalida cada linha (`ClienteDTO` + `ClienteValidacaoService`), grava o lote `PENDENTE` e publica `LoteValidadoEvent`.
-3. Depois do commit, `PythonEtlService` pergunta `GET /saude` e envia `POST /etl` com a chave `X-ETL-Key`. Python desligado → lote `ERRO` com a mensagem "Não foi possível falar com o serviço Python".
-4. O Python (`api.py` → `main.py`) reserva o lote (`PROCESSANDO`), limpa com pandas (`limpeza.py`), calcula (`analise.py`), escreve as frases (`insights.py`) e grava tudo numa transação (`banco.py`) → `PROCESSADO`.
-5. O dashboard em **`/app/dashboard`** lê o JSON salvo via `GET /api/dashboard?loteId=N`.
+Regras de comunicação:
 
-| Pasta | Responsabilidade |
+- **O front-end nunca acessa o banco.** Ele só conversa com a API Java, por HTTP.
+- **O Java não faz a análise.** Ele autentica, valida de novo e encaminha as linhas válidas ao Python.
+- **O Python não é chamado pelo navegador.** Só o Java chama `POST /etl`, com a chave `X-ETL-Key`.
+- **Cada um grava o que é seu:** o Java grava usuários, lotes e auditoria. O Python grava os dados analíticos e o JSON de estatísticas que o dashboard lê.
+
+### O caminho de uma planilha
+
+```mermaid
+sequenceDiagram
+    actor U as Usuário
+    participant F as Vue (navegador)
+    participant J as Spring Boot
+    participant P as FastAPI (Python)
+    participant DB as PostgreSQL
+    U->>F: escolhe o .xlsx
+    F->>F: lê e valida no navegador (Pinia)
+    U->>F: confirma o envio
+    F->>J: POST /api/uploads/validadas (só as linhas válidas)
+    J->>J: revalida cada linha (Bean Validation + regras)
+    J->>DB: grava upload_lote = PENDENTE
+    J->>P: GET /saude, depois POST /etl + X-ETL-Key
+    P->>DB: lote PROCESSANDO → limpa, calcula, grava → PROCESSADO
+    J-->>F: 201 {lote, rejeitadas}
+    F->>J: GET /api/dashboard?loteId=N
+    J->>DB: lê estatistica_lote
+    J-->>F: JSON dos gráficos
+```
+
+Se o Python estiver desligado ou falhar, o Java marca o lote como **ERRO** com o motivo, e o dashboard mostra essa mensagem.
+
+## Banco de dados
+
+```mermaid
+erDiagram
+    USUARIOS {
+        bigint id PK
+        varchar email UK
+        varchar senha_hash "BCrypt"
+        varchar perfil "USER ou ADMIN"
+        varchar status_cadastro "PENDENTE, APROVADO, RECUSADO, BLOQUEADO"
+    }
+    UPLOAD_LOTE {
+        bigint id PK
+        varchar arquivo_nome
+        varchar status "PENDENTE, PROCESSANDO, PROCESSADO, ERRO"
+        int total_linhas
+        int linhas_validas
+        int linhas_invalidas
+        int linhas_rejeitadas_etl
+        varchar mensagem
+    }
+    CONSULTOR {
+        bigint id_consultor PK
+        varchar nome
+        varchar email UK
+    }
+    CLIENTE {
+        bigint id_cliente PK
+        varchar codigo_cti UK
+        bigint id_consultor FK
+        varchar segmento
+        char nivel "A, B ou C"
+        numeric faturamento_anual
+        bigint lote_id
+    }
+    SERVICO {
+        bigint id_servico PK
+        varchar nome
+    }
+    CONTRATO {
+        bigint id_contrato PK
+        bigint id_cliente FK
+        bigint id_servico FK
+        date data_inicio
+        numeric valor
+        varchar status
+        bigint lote_id
+    }
+    SEGMENTO {
+        bigint id PK
+        varchar nome UK
+    }
+    ESTATISTICA_LOTE {
+        bigint id PK
+        bigint lote_id FK
+        text resultado "JSON do dashboard"
+    }
+    CONSULTOR ||--o{ CLIENTE : atende
+    CLIENTE ||--o{ CONTRATO : possui
+    SERVICO ||--o{ CONTRATO : compoe
+    UPLOAD_LOTE ||--o| ESTATISTICA_LOTE : gera
+```
+
+| Tabela | Quem grava |
 |---|---|
-| `src/` (front) | Telas Vue: login, upload, relatório, dashboard. Valida a planilha antes de enviar. |
-| `backend/` | Spring Boot: login JWT, revalida as linhas, cria o lote e chama o Python. Grava `usuarios` e `upload_lote`. |
-| `analytics-python/` | FastAPI: recebe o JSON, limpa, calcula, gera as frases e grava `cliente`, `consultor`, `segmento`, `servico`, `contrato`, `estatistica_lote`. |
-| `database/schema.sql` | As tabelas do PostgreSQL (local, Neon ou Azure). |
+| `usuarios`, `telemetria` | Back-end Java |
+| `upload_lote` | Java cria (`PENDENTE`) e marca `ERRO`; o Python muda para `PROCESSANDO` e `PROCESSADO` |
+| `cliente`, `consultor`, `servico`, `contrato`, `segmento`, `estatistica_lote` | Python, a cada planilha processada. As telas de gestão comercial (admin) também editam `cliente`, `consultor`, `servico` e `contrato` pelo Java |
 
-### Rodar em três terminais
+O script completo está em [`database/schema.sql`](database/schema.sql) e pode ser executado mais de uma vez, porque usa `IF NOT EXISTS`.
+
+## Tecnologias
+
+| Camada | Tecnologias |
+|---|---|
+| Front-end | Vue 3 (Composition API), Vite 8, Pinia, Vue Router 4, Axios, Tailwind CSS 4, Chart.js 4, SheetJS |
+| Back-end | Java 25, Spring Boot 3.5, Spring Web, Spring Security, Spring Data JPA/Hibernate, Bean Validation, JJWT 0.12, driver JDBC do PostgreSQL |
+| Ciência de dados | Python 3.12, FastAPI, Uvicorn, Pydantic, pandas, NumPy, SciPy, SQLAlchemy 2, psycopg 3, python-dotenv |
+| Banco | PostgreSQL (Azure em produção; Neon ou local também funcionam) |
+| Nuvem | Vercel (front), Render com Docker (Java e Python), Azure (banco) |
+
+> O enunciado cita Java 21. Este projeto usa **Java 25** (`pom.xml` e `backend/Dockerfile`), que mantém compatibilidade com o código escrito para o 21.
+
+## Como rodar localmente
+
+**Pré-requisitos:** Node.js 22+, Java 25 (JDK), Python 3.12+ e um PostgreSQL (local ou Neon). O Maven não precisa ser instalado: o projeto tem o Maven Wrapper (`mvnw`).
+
+A ordem importa: **1) banco e Python → 2) back-end → 3) front-end.** O Java pergunta ao Python se ele está ligado antes de enviar cada lote, e o front precisa da API para login e envio.
+
+### 1. Banco e Python (porta 8000)
 
 ```powershell
-# Terminal 1 — Python (porta 8000)
+# Crie as tabelas uma vez (troque usuário e banco pelos seus)
+psql -U cti -d cti_insights -f database/schema.sql
+
 cd analytics-python
-python -m venv .venv            # uma vez (no Windows prefira criar o venv fora do OneDrive)
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt # uma vez
-copy .env.example .env          # uma vez: preencha DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, ETL_API_KEY
-python testar_conexao.py        # deve mostrar "Conectou!"
-uvicorn api:app --port 8000     # http://localhost:8000/saude e http://localhost:8000/docs
+python -m venv .venv
+.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env              # preencha DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, DB_SSLMODE, ETL_API_KEY
+python testar_conexao.py            # deve mostrar "Conectou!"
+uvicorn api:app --port 8000         # http://localhost:8000/saude e /docs
+```
 
-# Terminal 2 — Spring Boot (porta 8080). Mesmo ETL_API_KEY do Python.
+### 2. Back-end (porta 8080), em outro terminal
+
+```powershell
 cd backend
-$env:ETL_API_KEY = 'mesma-chave-do-python'; $env:JWT_SECRET_BASE64 = '...'; $env:DATABASE_PASSWORD = '...'
-.\mvnw.cmd spring-boot:run
+$env:DATABASE_URL = 'jdbc:postgresql://localhost:5432/cti_insights'
+$env:DATABASE_USER = 'cti'
+$env:DATABASE_PASSWORD = '...'
+$env:JWT_SECRET_BASE64 = '...'               # 32 bytes aleatórios em Base64 (veja backend/README.md)
+$env:ETL_API_KEY = 'a-mesma-chave-do-python'
+.\mvnw.cmd spring-boot:run                   # Linux/macOS: ./mvnw spring-boot:run
+```
 
-# Terminal 3 — Vue
+Confira com `curl http://localhost:8080/api/health`, que deve responder `{"status":"ok"}`.
+
+### 3. Front-end (porta 5173), em outro terminal, na raiz
+
+```powershell
 npm install
 npm run dev
 ```
 
-Neste computador, `npm start` já sobe os três (Python em `127.0.0.1:8000`) com a mesma chave `ETL_API_KEY`, guardada com DPAPI em `%LOCALAPPDATA%\CTI_Insights`. O Python leva de 1 a 2 minutos para carregar pandas/SciPy; confira com `npm run status`. Se você já roda `npm run dev` à parte, use `npm run start:api` (banco, Python e backend, sem o front).
+Acesse http://localhost:5173. O Vite encaminha `/api` para `http://127.0.0.1:8080`.
 
-Teste com `sample-data/dados.xlsx`: **38 linhas, 32 válidas, 6 com erro, 61 contratos, média R$ 2.261.250,00**. Conferência no DBeaver (troque `1` pelo id do lote):
+### Primeiro acesso
+
+Cadastre-se pela tela **Cadastrar**. Por padrão a conta nasce **PENDENTE** e precisa de um administrador. Para criar o primeiro administrador, rode no banco:
 
 ```sql
-SELECT id, status, mensagem FROM upload_lote ORDER BY id DESC;          -- PROCESSADO
-SELECT COUNT(*) FROM cliente  WHERE lote_id = 1;                        -- 32
-SELECT COUNT(*) FROM contrato WHERE lote_id = 1;                        -- 61
-SELECT resultado::json -> 'resumo' ->> 'media' FROM estatistica_lote WHERE lote_id = 1;  -- 2261250.0
+UPDATE usuarios SET perfil = 'ADMIN', status_cadastro = 'APROVADO' WHERE email = 'seu-email@exemplo.com';
 ```
 
-As tabelas `cliente`, `consultor`, `servico` e `contrato` são as mesmas das telas de gestão comercial; reenviar a mesma planilha atualiza os clientes (por `codigo_cti`) sem duplicar contratos. Outros formatos de planilha (carteira anual, contratos com valor) continuam no fluxo anterior (`POST /api/v1/imports`).
+Em testes locais, também é possível subir o back-end com `CADASTRO_REQUER_APROVACAO=false`, para liberar o login logo após o cadastro.
 
-### Aprovação de cadastros
+### Outras formas de rodar
 
-Por padrão, um cadastro novo fica **pendente** até um admin aprovar (`/app/admin/cadastros`) e o login devolve 403 até lá. Para dispensar a aprovação em testes locais, suba o backend com `CADASTRO_REQUER_APROVACAO=false`. O backend compila com `--release 25` e tem Maven Wrapper (`.\mvnw.cmd clean install`).
+- **Docker Compose:** `docker compose up --build` sobe PostgreSQL, API, Python e Nginx (preencha `JWT_SECRET_BASE64` e `ETL_API_KEY` no `.env` da raiz).
+- **Atalho no Windows:** `npm start` sobe banco, Python e back-end pelos scripts de `scripts/`, e `npm run status` mostra a situação. Esse atalho depende de uma configuração local em `%LOCALAPPDATA%\CTI_Insights`.
 
-## Validação de planilhas
+### Variáveis de ambiente
 
-A validação utiliza Vue 3 e Pinia no fluxo **Excel → `/app/upload` → store → `/app/relatorios`**. A leitura e a validação acontecem no navegador; essa funcionalidade funciona sem Java, Python ou banco de dados.
+| Serviço | Variáveis principais |
+|---|---|
+| Front-end | `VITE_BACKEND_ORIGIN` (produção: origem HTTPS da API, sem `/api`); `API_PROXY_TARGET` (desenvolvimento, padrão `http://127.0.0.1:8080`) |
+| Back-end | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET_BASE64`, `CORS_ORIGIN`, `ETL_URL`, `ETL_API_KEY`, `CADASTRO_REQUER_APROVACAO` |
+| Python | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`, `ETL_API_KEY` |
 
-```bash
-npm install
-npm run dev
-```
+`ETL_API_KEY` precisa ter **o mesmo valor** no Java e no Python. Os arquivos `.env.example` de cada pasta mostram o formato. Nenhum `.env` real vai para o Git.
 
-Abra o endereço informado pelo Vite e acesse `/app/upload`. Baixe um dos modelos, preencha a planilha e envie o arquivo. Os dados ficam somente na memória da sessão: atualizar a página ou limpar a análise apaga o resultado temporário.
-
-### Formato e validações
-
-- Arquivo `.xlsx`, `.xls` ou `.csv` de até 5 MiB, com análise da primeira aba, no máximo 10.000 registros e 100 colunas. A área utilizada deve terminar até a linha 10.001 e a coluna CV.
-- Cabeçalhos obrigatórios: `codigo`, `nome` e `email` no modelo de clientes. Bases comerciais com `codigo`, `nome` e `segmento` também são aceitas, com e-mail opcional. Também são aceitos aliases como `Código`, `Código Cliente`, `Nome Cliente` e `E-mail`. Cabeçalhos ausentes, vazios ou duplicados impedem a importação.
-- `status` e `nivel` são opcionais. Quando preenchidos, aceitam respectivamente `Ativo`, `Inativo` ou `Pendente`, e `A`, `B` ou `C`.
-- São identificados campos obrigatórios vazios, espaços no início/fim ou repetidos, e-mails inválidos, nomes e códigos fora do padrão, além de textos que precisam de padronização.
-- A duplicidade considera o código, ignorando maiúsculas/minúsculas e espaços extras, e marca todas as linhas envolvidas. Nomes totalmente em maiúsculas ou minúsculas e variações de caixa em status/nível geram sugestões de revisão.
-- Linhas completamente vazias são ignoradas; linhas que contêm apenas espaços são analisadas. Os números das linhas do Excel e os valores originais são preservados. As sugestões não alteram o arquivo nem corrigem os dados automaticamente.
-
-### State, getters e actions
-
-A store está em [`src/stores/uploadStore.js`](src/stores/uploadStore.js), com as três partes identificadas no código.
-
-| Parte | Propriedades ou métodos | Responsabilidade |
-| --- | --- | --- |
-| State | `nomeArquivo`, `nomeAba`, `cabecalhos`, `registros`, `erros`, `carregando`, `erroArquivo`, `validadoEm` | Guardar os dados lidos, as ocorrências e a situação da análise temporariamente. |
-| Getters | `totalRegistros`, `totalErros`, `totalComErro`, `totalValidos`, `percentualValidos`, `errosPorTipo`, `registrosValidos` | Calcular totais, percentual de aprovação, ocorrências por tipo e lista de registros sem erros. |
-| Actions | `importarArquivo`, `validarDados`, `limpar` | Ler e conferir o arquivo, executar novamente as regras sem acumular ocorrências e limpar a análise. |
-
-O relatório apresenta nome do arquivo, aba, data da validação, total de registros, válidos, registros com erro e ocorrências por tipo. Cada ocorrência identifica linha, campo, valor original, descrição e sugestão quando houver. **Registros com erro** conta linhas distintas; **total de erros** conta ocorrências, pois uma mesma linha pode ter vários problemas.
-
-A leitura utiliza SheetJS `0.20.3`, fixado em `package.json` pelo CDN oficial. A [documentação de instalação do SheetJS](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/) informa que o pacote `xlsx` do registro público npm permanece na versão antiga `0.18.5`; mantenha a origem declarada neste projeto.
-
-### Importação no servidor: um único caminho
-
-Toda planilha validada segue o mesmo fluxo: Vue → Spring (`POST /api/uploads/validadas`) → FastAPI (`POST /etl`) → PostgreSQL. As telas **Dashboard** (`/app/dashboard`), **Histórico de importações** (`/app/historico`) e **Registros persistidos** (`/app/registros-servidor`) leem os mesmos lotes (`upload_lote`). O endereço antigo `/app/graficos` redireciona para o dashboard.
-
-Para importar, a planilha precisa das colunas de cliente (`codigo`, `nome`, `consultor`, `segmento`, `nivel`, `faturamento`), de serviço (`servicos_contratados` ou `servico`) e de data (`data_contratacao` ou `data_inicio`). São aceitos os dois modelos:
-
-| Modelo | Exemplo | Conversão para o ETL |
-|---|---|---|
-| Carteira anual | `sample-data/dados.xlsx` | Envio direto; vários serviços separados por `;`. |
-| Contratos | `CTI_Insights_Base_Validacao_300_Registros.xlsx` | `servico` → serviços, `data_inicio` → data de contratação, `faturamento_mensal` × 12, `valor_servico` e `status_contrato` gravados no contrato. |
-
-Planilhas sem essas colunas continuam com validação e relatório locais; a tela de importação informa quais colunas faltam. As instruções abaixo descrevem o ambiente integrado.
-
-## Estrutura
-
-- `src/`: front-end Vue 3, upload, relatórios e dashboards Chart.js.
-- `backend/`: API Spring Boot responsável por validação, coordenação e persistência.
-- `analytics-python/`: serviço FastAPI do ETL e análises independentes.
-- `python/`: script do fluxo anterior de importação (`POST /api/v1/imports`), mantido no backend, mas não usado pelas telas.
-- `database/schema.sql`: tabelas do PostgreSQL.
-- `compose.yml`: PostgreSQL e API para execução integrada.
-
-## Uso local neste computador
-
-O ambiente local foi preparado com Java 25, PostgreSQL 17 e Python 3.13. Na raiz do projeto:
+## Testes
 
 ```powershell
-npm.cmd start
-npm.cmd run status
-npm.cmd stop
+npm test                                                     # front-end (node --test)
+.\backend\mvnw.cmd -f backend/pom.xml test                   # back-end (JUnit + H2)
+python -m unittest discover -s tests/analytics               # ciência de dados
+python testes/testar_tudo.py                                 # teste integrado (sem login)
 ```
 
-Acesse **http://127.0.0.1:5174/app/importacao-servidor**. A API usa `127.0.0.1:8081` e o PostgreSQL usa `127.0.0.1:5433`. O comando `start` inicia os três serviços em segundo plano e verifica a saúde; `stop` encerra somente os processos gerenciados pelo CTI e preserva os dados. Execute `start` novamente depois de reiniciar o computador.
+Teste de ponta a ponta com `sample-data/dados.xlsx`: **38 linhas, 32 válidas, 6 com erro, 61 contratos e faturamento médio de R$ 2.261.250,00.**
 
-O script `scripts/local.ps1` lê a configuração específica desta máquina em `%LOCALAPPDATA%\CTI_Insights\config.json`. O banco fica em `%LOCALAPPDATA%\CTI_Insights\postgres-data`, fora da pasta sincronizada do OneDrive; a senha é protegida pelo Windows para o usuário atual. Os logs ficam em `%LOCALAPPDATA%\CTI_Insights\runtime`. A configuração e os programas locais não são incluídos no Git. Em outra máquina, prepare as dependências conforme as opções abaixo antes de configurar o script.
+## Documentação de cada camada
 
-Se alterar o backend Java, gere novamente o JAR em `backend/target` usando Maven com Java 25 e reinicie os serviços. A `.venv` contém as dependências de `python/requirements.txt`.
-## Execução do front-end
-
-```bash
-npm install
-npm run dev
-```
-
-Copie `.env.example` para `.env`. O front-end usa `VITE_API_URL=/api/v1`; o proxy do Vite encaminha essas chamadas para `API_PROXY_TARGET` (padrão: `http://127.0.0.1:8080`). Reinicie o Vite depois de alterar o destino. Essa variável configura o Vite; o Nginx do Compose usa o destino definido em `nginx.conf`.
-
-## Execução integrada
-
-Com Docker instalado:
-
-```bash
-docker compose up --build
-```
-
-A API estará em `http://localhost:8080`, o PostgreSQL na rede interna do Compose e o front-end em `http://localhost:5173`. O Nginx encaminha `/api` ao Spring Boot.
-
-### Recuperação de senha
-
-Na tela de login, use **Esqueci minha senha** para solicitar um link enviado ao e-mail da conta. O link expira em 30 minutos e só pode ser usado uma vez. Para habilitar a entrega, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` e `RESET_PASSWORD_URL` no ambiente do backend (ou no `.env` usado pelo Compose). Sem SMTP, a API mantém a resposta genérica, mas não envia e-mail.
-
-### Desenvolvimento no Windows
-
-Com o Docker Desktop em execução, configure `POSTGRES_PASSWORD` no arquivo local `.env` antes da primeira inicialização. O banco usa um volume persistente; alterar essa variável depois não altera a senha de um banco já criado.
-
-Para usar o front-end pelo Vite e o backend pelo Docker:
-
-```powershell
-docker compose up -d --build backend postgres
-npm.cmd run dev
-```
-
-Não inicie o serviço `frontend` do Compose enquanto o Vite estiver usando a porta 5173. Java 25 e as dependências Python são instalados nas imagens, sem necessidade de instalação local. O PostgreSQL fica acessível à API pela rede interna do Docker.
-
-Verifique os serviços e a saúde da API:
-
-```powershell
-docker compose ps
-Invoke-RestMethod http://localhost:8080/actuator/health
-docker compose logs --tail=100 backend
-```
-
-Para parar os contêineres preservando o banco, use `docker compose stop`.
-
-## Execução sem Docker
-
-1. Crie o banco PostgreSQL `cti_insights`.
-2. Instale Python 3, crie um ambiente virtual e execute `pip install -r python/requirements.txt`.
-3. Configure `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `PYTHON_EXECUTABLE` e `PYTHON_SCRIPT`.
-4. Na pasta `backend`, execute `mvn spring-boot:run`.
-5. Na raiz, execute `npm run dev`.
-
-## API
-
-- `POST /api/v1/imports`: recebe um campo multipart `file` com XLSX de até 20 MB.
-- `GET /api/v1/dashboard/latest`: devolve a análise persistida mais recente.
-- `GET /actuator/health`: informa a saúde da API.
-
-O arquivo bruto é temporário e removido ao fim do processamento. O PostgreSQL mantém o lote, as métricas e cada registro tratado. A resposta da API limita a prévia a 1.000 registros para proteger o navegador.
-
-## Erro 501 ao importar
-
-Um `501 Unsupported method ('POST')` com resposta HTML indica que o upload chegou a um servidor que não implementa a API de importação, como `python -m http.server`. Esse servidor apenas publica arquivos; o processamento depende do Spring Boot e do PostgreSQL.
-
-Confira se o endereço configurado é realmente o backend:
-
-```powershell
-Invoke-RestMethod http://localhost:8080/actuator/health
-```
-
-O resultado esperado é JSON com `status: UP`. Uma página HTML ou um erro 404 não confirma a API. Inicie o backend e o banco usando uma das opções acima.
-
-Se outro projeto estiver usando as portas 8080 e 5173, execute o backend em uma porta livre. Por exemplo, para execução sem Docker, depois de configurar o banco e o Python:
-
-```powershell
-# No terminal do backend, ajuste para a pasta do seu JDK 25:
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-25.0.4.1'
-$env:PORT = '8081'
-Set-Location backend
-mvn spring-boot:run
-```
-
-No `.env` da raiz, mantenha `VITE_API_URL=/api/v1` e defina `API_PROXY_TARGET=http://127.0.0.1:8081`. Em outro terminal na raiz:
-
-```powershell
-npm.cmd run dev -- --port 5174 --strictPort
-```
-
-Acesse o CTI em `http://localhost:5174` e confirme a saúde em `http://localhost:8081/actuator/health`. O proxy permite manter a API no mesmo endereço de origem visto pelo navegador. Não use um servidor estático isolado para substituir o backend. Após corrigir a conexão, o botão **Tentar novamente** permite reenviar a planilha selecionada.
+- [Front-end](frontend/README.md)
+- [Back-end](backend/README.md)
+- [Ciência de dados](analytics-python/README.md)
+- [Deploy no Azure](deploy/azure/README.md)

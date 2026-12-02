@@ -75,6 +75,7 @@ class AnaliseTest(unittest.TestCase):
         self.assertEqual(resumo["media"], 2261250.0)
         self.assertEqual(len(self.res.rejeitadas), 6)
         self.assertEqual([r["linha"] for r in self.res.rejeitadas], [32, 33, 34, 37, 38, 39])
+        self.assertEqual(resumo["amplitude"], round(resumo["maximo"] - resumo["minimo"], 2))
 
     def test_json_do_dashboard_tem_todas_as_chaves(self):
         for chave in ("resumo", "porSegmento", "porNivel", "porConsultor", "porServico", "porMes", "topClientes",
